@@ -142,6 +142,7 @@ if(isset($_GET['msg']) && $_GET['msg'] == 'created') {
                 <ul class="nav flex-column">
                     <li class="nav-item"><a class="nav-link text-white" href="index.php"><i class="fas fa-home"></i> Dashboard</a></li>
                     <li class="nav-item"><a class="nav-link text-white active bg-dark rounded" href="department_tasks.php"><i class="fas fa-tasks"></i> Department Tasks</a></li>
+                    <li class="nav-item"><a class="nav-link text-white" href="payslips.php"><i class="fas fa-file-invoice-dollar"></i> My Payslips</a></li>
                 </ul>
             </div>
             

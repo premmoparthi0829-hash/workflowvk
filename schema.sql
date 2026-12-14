@@ -391,3 +391,129 @@ ON DUPLICATE KEY UPDATE `name`=VALUES(`name`);
 INSERT INTO `users` (`id`, `username`, `email`, `password`, `full_name`, `role`, `department_id`, `position`, `is_active`) VALUES
 (1, 'admin', 'admin@vklogisticshub.com', '$2y$10$Y6M9H72mThyvj4fnNRD8h.PEPsMZNfRjxMB5xASir2c9scUB.HBU6', 'System Administrator', 'management', 1, 'Operations Director', 1)
 ON DUPLICATE KEY UPDATE `username`=VALUES(`username`);
+
+-- ============================================================================
+-- PART 3: PAYROLL & PAYSLIP TABLES
+-- ============================================================================
+
+-- 25. Company Payroll Settings
+CREATE TABLE IF NOT EXISTS `company_payroll_settings` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `company_name` VARCHAR(200) NOT NULL DEFAULT 'VK Logistics Hub',
+  `company_address` TEXT NOT NULL,
+  `company_logo_data` LONGTEXT NULL,
+  `weekly_off_rule` ENUM('sundays_only', 'sat_sun', 'holidays_only') NOT NULL DEFAULT 'sundays_only',
+  `include_holidays_table` TINYINT(1) NOT NULL DEFAULT 1,
+  `weekly_off_days` VARCHAR(100) NOT NULL DEFAULT '7',
+  `custom_holiday_rules_json` LONGTEXT NULL,
+  `deduct_absent_as_lop` TINYINT(1) NOT NULL DEFAULT 1,
+  `default_basic_pct` DECIMAL(5,2) NOT NULL DEFAULT 50.00,
+  `default_hra_pct` DECIMAL(5,2) NOT NULL DEFAULT 50.00,
+  `default_pf_pct` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  `default_esic_pct` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  `default_pt_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `default_remarks` VARCHAR(255) NULL,
+  `updated_by` INT NULL,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `company_payroll_settings` (
+  `id`, `company_name`, `company_address`, `weekly_off_rule`, `include_holidays_table`, `weekly_off_days`, `custom_holiday_rules_json`, `deduct_absent_as_lop`,
+  `default_basic_pct`, `default_hra_pct`, `default_pf_pct`, `default_esic_pct`, `default_pt_amount`, `default_remarks`
+) VALUES (
+  1,
+  'VK Logistics Hub',
+  'www.vklogisticshub.com | Human Resources: hr@vkinnect.com',
+  'sundays_only',
+  1,
+  '7',
+  '[]',
+  1,
+  50.00,
+  50.00,
+  0.00,
+  0.00,
+  0.00,
+  ''
+) ON DUPLICATE KEY UPDATE `id` = VALUES(`id`);
+
+-- 26. Employee Payroll Profiles
+CREATE TABLE IF NOT EXISTS `employee_payroll_profiles` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT NOT NULL UNIQUE,
+  `employee_code` VARCHAR(50) NULL,
+  `location` VARCHAR(150) NULL,
+  `designation` VARCHAR(150) NULL,
+  `grade` VARCHAR(50) NULL,
+  `epf_account` VARCHAR(100) NULL,
+  `uan` VARCHAR(50) NULL,
+  `bank_name` VARCHAR(100) NULL,
+  `bank_account_no` VARCHAR(60) NULL,
+  `bank_ifsc` VARCHAR(30) NULL,
+  `monthly_gross` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `basic_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `hra_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `pf_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `pt_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `esic_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `prorate_by_attendance` TINYINT(1) NOT NULL DEFAULT 1,
+  `updated_by` INT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX (`employee_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 27. Monthly Payslips
+CREATE TABLE IF NOT EXISTS `payslips` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT NULL DEFAULT NULL,
+  `pay_month` VARCHAR(7) NOT NULL,
+  `company_name` VARCHAR(200) NOT NULL,
+  `company_address` TEXT NOT NULL,
+  `employee_name` VARCHAR(150) NOT NULL,
+  `employee_code` VARCHAR(50) NULL,
+  `location` VARCHAR(150) NULL,
+  `designation` VARCHAR(150) NULL,
+  `department_name` VARCHAR(150) NULL,
+  `grade` VARCHAR(50) NULL,
+  `epf_account` VARCHAR(100) NULL,
+  `uan` VARCHAR(50) NULL,
+  `bank_account_no` VARCHAR(60) NULL,
+  `month_days` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+  `paid_holidays` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+  `present_days` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+  `half_days` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+  `absent_days` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+  `leave_days` DECIMAL(6,2) NULL DEFAULT NULL,
+  `paid_days` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+  `cl_days` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+  `pl_days` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+  `sl_days` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+  `total_leaves` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+  `gross_salary` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `basic_salary` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `hra_salary` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `gross_earnings` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `pf_deduction` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `pt_deduction` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `esic_deduction` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `gross_deductions` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `net_payable` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `net_payable_words` VARCHAR(255) NOT NULL,
+  `received_month_label` VARCHAR(50) NULL,
+  `remarks` TEXT NULL,
+  `pay_date` DATE NULL,
+  `extra_fields_json` LONGTEXT NULL,
+  `extra_earnings_json` LONGTEXT NULL,
+  `extra_deductions_json` LONGTEXT NULL,
+  `custom_logo_data` LONGTEXT NULL,
+  `status` ENUM('draft', 'published') NOT NULL DEFAULT 'draft',
+  `generated_by` INT NULL,
+  `published_by` INT NULL,
+  `published_at` DATETIME NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY `uniq_user_month` (`user_id`, `pay_month`),
+  INDEX `idx_pay_month` (`pay_month`),
+  INDEX `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

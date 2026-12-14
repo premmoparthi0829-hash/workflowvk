@@ -310,6 +310,7 @@ AND ta.rejected_at IS NULL
                     <li class="nav-item"><a class="nav-link text-white active bg-primary rounded" href="performance.php"><i class="fas fa-chart-line"></i> Performance</a></li>
                <li class="nav-item"><a class="nav-link text-white" href="admin_attendance_report.php"><i class="fas fa-chart-bar"></i> Attendance Report</a></li>
                <li class="nav-item"><a class="nav-link text-white" href="manage_holidays.php"><i class="fas fa-calendar-day"></i> Manage Holidays</a></li>
+               <li class="nav-item"><a class="nav-link text-white" href="payslips.php"><i class="fas fa-file-invoice-dollar"></i> Payslips</a></li>
                 
                 </ul>
             </div>

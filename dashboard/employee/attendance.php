@@ -194,6 +194,9 @@ $work_timer_running = $clock_in_at !== null
                             <a class="list-group-item list-group-item-action" href="apply_leave.php">
                                 <i class="fas fa-umbrella-beach"></i> Apply Leave
                             </a>
+                            <a class="list-group-item list-group-item-action" href="payslips.php">
+                                <i class="fas fa-file-invoice-dollar"></i> My Payslips
+                            </a>
                         
                     </div>
                 </div>

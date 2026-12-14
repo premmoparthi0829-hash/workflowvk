@@ -88,7 +88,10 @@ if($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <label class="form-label">Password</label>
                                 <div class="input-group">
                                     <span class="input-group-text"><i class="fas fa-lock"></i></span>
-                                    <input type="password" name="password" class="form-control" required>
+                                    <input type="password" name="password" class="form-control" id="password" required>
+                                    <button type="button" class="btn btn-outline-secondary" id="togglePassword" aria-label="Show password" aria-pressed="false" title="Show password">
+                                        <i class="fas fa-eye" aria-hidden="true"></i>
+                                    </button>
                                 </div>
                             </div>
                             <div class="text-center d-grid">
@@ -136,6 +139,20 @@ if($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+        const passwordInput = document.getElementById('password');
+        const togglePasswordButton = document.getElementById('togglePassword');
+
+        togglePasswordButton.addEventListener('click', function () {
+            const showPassword = passwordInput.type === 'password';
+            passwordInput.type = showPassword ? 'text' : 'password';
+            togglePasswordButton.setAttribute('aria-label', showPassword ? 'Hide password' : 'Show password');
+            togglePasswordButton.setAttribute('aria-pressed', String(showPassword));
+            togglePasswordButton.title = showPassword ? 'Hide password' : 'Show password';
+            togglePasswordButton.querySelector('i').classList.toggle('fa-eye', !showPassword);
+            togglePasswordButton.querySelector('i').classList.toggle('fa-eye-slash', showPassword);
+            passwordInput.focus();
+        });
+
         function fillCreds(username, password) {
             document.querySelector('input[name="username"]').value = username;
             document.querySelector('input[name="password"]').value = password;

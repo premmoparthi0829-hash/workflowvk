@@ -115,6 +115,7 @@ try {
         <i class="fas fa-envelope-open-text"></i> Manage Leaves
     </a>
 </li>    
+            <li class="nav-item"><a class="nav-link text-white" href="payslips.php"><i class="fas fa-file-invoice-dollar"></i> Payslips</a></li>
             </ul>
             </div>
 

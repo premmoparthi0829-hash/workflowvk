@@ -46,6 +46,9 @@ $user_name = $_SESSION['full_name'];
                         <a href="tasks.php" class="list-group-item list-group-item-action active">
                             <i class="fas fa-tasks"></i> Department Tasks
                         </a>
+                        <a href="payslips.php" class="list-group-item list-group-item-action">
+                            <i class="fas fa-file-invoice-dollar"></i> My Payslips
+                        </a>
                     </div>
                 </div>
             </div>

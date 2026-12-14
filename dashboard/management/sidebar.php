@@ -46,6 +46,11 @@
             </a>
         </li>
         <li class="nav-item">
+            <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'payslips.php' ? 'active' : ''; ?>" href="payslips.php">
+                <i class="fas fa-file-invoice-dollar"></i> Payslips
+            </a>
+        </li>
+        <li class="nav-item">
             <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'performance.php' ? 'active' : ''; ?>" href="performance.php">
                 <i class="fas fa-chart-line"></i> Performance
             </a>

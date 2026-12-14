@@ -157,8 +157,23 @@ if (!empty($_POST)) {
     if (isset($_POST['prev_phone']) && $_POST['prev_phone'] !== '') $prev_emp['employer_phone'] = $_POST['prev_phone'];
     if (isset($_POST['prev_reason']) && $_POST['prev_reason'] !== '') $prev_emp['reason_for_leaving'] = $_POST['prev_reason'];
 
+    if (!empty($_POST['photo_data'])) {
+        $personal['photo_data'] = $_POST['photo_data'];
+    }
+    if (!empty($_POST['photo_path'])) {
+        $personal['photo_path'] = $_POST['photo_path'];
+    }
     if (!empty($_POST['signature_data'])) {
         $signature['signature_data'] = $_POST['signature_data'];
+    }
+    if (!empty($_POST['signature_image_path'])) {
+        $signature['signature_image_path'] = $_POST['signature_image_path'];
+    }
+    if (!empty($_POST['thumb_impression_data'])) {
+        $signature['thumb_impression_data'] = $_POST['thumb_impression_data'];
+    }
+    if (!empty($_POST['thumb_impression_path'])) {
+        $signature['thumb_impression_path'] = $_POST['thumb_impression_path'];
     }
 }
 
@@ -167,6 +182,68 @@ function val($val, $fallback = '') {
     $t = trim((string)$val);
     return $t !== '' ? htmlspecialchars($t) : $fallback;
 }
+
+// Robust Image Resolver (converts local files & data URLs to rock-solid base64 for PDF rendering)
+function getPdfImageSrc($imagePathOrData) {
+    if (empty($imagePathOrData)) return '';
+    $val = trim((string)$imagePathOrData);
+    if (empty($val)) return '';
+
+    // If it is already a Data URL (base64)
+    if (strpos($val, 'data:image/') === 0) {
+        return $val;
+    }
+
+    $projectRoot = dirname(__DIR__, 2); // /Users/admin/Downloads/_wf
+
+    // If URL or path contains uploads directory, extract relative path to resolve directly from filesystem
+    if (preg_match('#uploads/(?:photos|signatures|documents)/[a-zA-Z0-9_\.\-]+#', $val, $m)) {
+        $candidatePath = $projectRoot . '/' . $m[0];
+        if (file_exists($candidatePath) && is_file($candidatePath)) {
+            $ext = strtolower(pathinfo($candidatePath, PATHINFO_EXTENSION));
+            $mime = ($ext === 'png') ? 'image/png' : (($ext === 'webp') ? 'image/webp' : 'image/jpeg');
+            $bytes = @file_get_contents($candidatePath);
+            if ($bytes !== false && strlen($bytes) > 0) {
+                return 'data:' . $mime . ';base64,' . base64_encode($bytes);
+            }
+        }
+    }
+
+    // Check on filesystem relative to project root
+    $cleanPath = ltrim($val, '/');
+    $fullPath = $projectRoot . '/' . $cleanPath;
+
+    if (file_exists($fullPath) && is_file($fullPath)) {
+        $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+        $mime = 'image/jpeg';
+        if ($ext === 'png') $mime = 'image/png';
+        elseif ($ext === 'webp') $mime = 'image/webp';
+        elseif ($ext === 'gif') $mime = 'image/gif';
+        $bytes = @file_get_contents($fullPath);
+        if ($bytes !== false && strlen($bytes) > 0) {
+            return 'data:' . $mime . ';base64,' . base64_encode($bytes);
+        }
+    }
+
+    // Direct check if absolute or relative file path
+    if (file_exists($val) && is_file($val)) {
+        $ext = strtolower(pathinfo($val, PATHINFO_EXTENSION));
+        $mime = ($ext === 'png') ? 'image/png' : 'image/jpeg';
+        $bytes = @file_get_contents($val);
+        if ($bytes !== false && strlen($bytes) > 0) {
+            return 'data:' . $mime . ';base64,' . base64_encode($bytes);
+        }
+    }
+
+    // Fallback: URL
+    if (strpos($val, 'http://') === 0 || strpos($val, 'https://') === 0) {
+        return $val;
+    }
+
+    return defined('APP_URL') ? APP_URL . '/' . $cleanPath : '/' . $cleanPath;
+}
+
+$vkLogoSrc = getPdfImageSrc('assets/images/vk-logo.jpg');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -542,7 +619,7 @@ function val($val, $fallback = '') {
     <div class="pdf-page">
         <div class="page-hdr">
             <div class="page-hdr-logo">
-                <img src="<?php echo APP_URL; ?>/assets/images/vk-logo.jpg" alt="VK LOGISTICS HUB">
+                <img src="<?php echo $vkLogoSrc; ?>" alt="VK LOGISTICS HUB">
             </div>
             <div class="page-hdr-title">HUMAN RESOURCES</div>
         </div>
@@ -572,8 +649,11 @@ function val($val, $fallback = '') {
                 </div>
             </div>
             <div class="photo-box">
-                <?php if (!empty($personal['photo_path']) && file_exists(__DIR__ . '/../../' . $personal['photo_path'])): ?>
-                    <img src="<?php echo APP_URL . '/' . htmlspecialchars($personal['photo_path']); ?>" alt="Photo">
+                <?php 
+                $resolvedPhoto = getPdfImageSrc($personal['photo_data'] ?? $personal['photo_path'] ?? '');
+                ?>
+                <?php if (!empty($resolvedPhoto)): ?>
+                    <img src="<?php echo $resolvedPhoto; ?>" alt="Candidate Passport Photo" style="width: 100%; height: 100%; object-fit: cover; display: block;">
                 <?php else: ?>
                     <span style="font-size: 7.2pt; color: #94a3b8; line-height: 1.3;">Passport-size<br>photo /<br><span class="te">పాస్‌పోర్ట్ సైజు ఫోటో</span></span>
                 <?php endif; ?>
@@ -654,7 +734,7 @@ function val($val, $fallback = '') {
     <div class="pdf-page">
         <div class="page-hdr">
             <div class="page-hdr-logo">
-                <img src="<?php echo APP_URL; ?>/assets/images/vk-logo.jpg" alt="VK LOGISTICS HUB">
+                <img src="<?php echo $vkLogoSrc; ?>" alt="VK LOGISTICS HUB">
             </div>
             <div class="page-hdr-title">HUMAN RESOURCES</div>
         </div>
@@ -794,7 +874,7 @@ function val($val, $fallback = '') {
     <div class="pdf-page">
         <div class="page-hdr">
             <div class="page-hdr-logo">
-                <img src="<?php echo APP_URL; ?>/assets/images/vk-logo.jpg" alt="VK LOGISTICS HUB">
+                <img src="<?php echo $vkLogoSrc; ?>" alt="VK LOGISTICS HUB">
             </div>
             <div class="page-hdr-title">HUMAN RESOURCES</div>
         </div>
@@ -913,7 +993,7 @@ function val($val, $fallback = '') {
     <div class="pdf-page">
         <div class="page-hdr">
             <div class="page-hdr-logo">
-                <img src="<?php echo APP_URL; ?>/assets/images/vk-logo.jpg" alt="VK LOGISTICS HUB">
+                <img src="<?php echo $vkLogoSrc; ?>" alt="VK LOGISTICS HUB">
             </div>
             <div class="page-hdr-title">HUMAN RESOURCES</div>
         </div>
@@ -1000,7 +1080,7 @@ function val($val, $fallback = '') {
     <div class="pdf-page">
         <div class="page-hdr">
             <div class="page-hdr-logo">
-                <img src="<?php echo APP_URL; ?>/assets/images/vk-logo.jpg" alt="VK LOGISTICS HUB">
+                <img src="<?php echo $vkLogoSrc; ?>" alt="VK LOGISTICS HUB">
             </div>
             <div class="page-hdr-title">HUMAN RESOURCES</div>
         </div>
@@ -1082,7 +1162,7 @@ function val($val, $fallback = '') {
     <div class="pdf-page">
         <div class="page-hdr">
             <div class="page-hdr-logo">
-                <img src="<?php echo APP_URL; ?>/assets/images/vk-logo.jpg" alt="VK LOGISTICS HUB">
+                <img src="<?php echo $vkLogoSrc; ?>" alt="VK LOGISTICS HUB">
             </div>
             <div class="page-hdr-title">HUMAN RESOURCES</div>
         </div>
@@ -1135,10 +1215,11 @@ function val($val, $fallback = '') {
             <tr>
                 <td class="lbl-col"><span class="lbl-en">Employee signature</span><span class="lbl-te te">ఉద్యోగి సంతకం</span></td>
                 <td class="val-col" style="height: 52px; vertical-align: middle;">
-                    <?php if (!empty($signature['signature_image_path']) && file_exists(__DIR__ . '/../../' . $signature['signature_image_path'])): ?>
-                        <img src="<?php echo APP_URL . '/' . htmlspecialchars($signature['signature_image_path']); ?>" alt="Signature" style="max-height: 44px; max-width: 180px;">
-                    <?php elseif (!empty($signature['signature_data'])): ?>
-                        <img src="<?php echo htmlspecialchars($signature['signature_data']); ?>" alt="Signature" style="max-height: 44px; max-width: 180px;">
+                    <?php 
+                    $resolvedSig = getPdfImageSrc($signature['signature_data'] ?? $signature['signature_image_path'] ?? '');
+                    ?>
+                    <?php if (!empty($resolvedSig)): ?>
+                        <img src="<?php echo $resolvedSig; ?>" alt="Signature" style="max-height: 44px; max-width: 180px; object-fit: contain;">
                     <?php else: ?>
                         <span style="color: #94a3b8; font-size: 7.8pt;">[ Signature on file / సంతకం ]</span>
                     <?php endif; ?>
@@ -1147,8 +1228,11 @@ function val($val, $fallback = '') {
             <tr>
                 <td class="lbl-col"><span class="lbl-en">Left thumb impression</span><span class="lbl-te te">ఎడమ చేతి బొటనవేలు ముద్ర</span></td>
                 <td class="val-col" style="height: 52px; vertical-align: middle;">
-                    <?php if (!empty($signature['thumb_impression_path']) && file_exists(__DIR__ . '/../../' . $signature['thumb_impression_path'])): ?>
-                        <img src="<?php echo APP_URL . '/' . htmlspecialchars($signature['thumb_impression_path']); ?>" alt="Thumb" style="max-height: 44px; max-width: 90px;">
+                    <?php 
+                    $resolvedThumb = getPdfImageSrc($signature['thumb_impression_data'] ?? $signature['thumb_impression_path'] ?? '');
+                    ?>
+                    <?php if (!empty($resolvedThumb)): ?>
+                        <img src="<?php echo $resolvedThumb; ?>" alt="Thumb" style="max-height: 44px; max-width: 90px; object-fit: contain;">
                     <?php else: ?>
                         <div style="width: 44px; height: 44px; border: 1px dashed #cbd5e1; display: inline-flex; align-items: center; justify-content: center; font-size: 6.5pt; color: #94a3b8; text-align: center;">Thumb</div>
                     <?php endif; ?>
@@ -1200,7 +1284,7 @@ function val($val, $fallback = '') {
     <div class="pdf-page">
         <div class="page-hdr">
             <div class="page-hdr-logo">
-                <img src="<?php echo APP_URL; ?>/assets/images/vk-logo.jpg" alt="VK LOGISTICS HUB">
+                <img src="<?php echo $vkLogoSrc; ?>" alt="VK LOGISTICS HUB">
             </div>
             <div class="page-hdr-title">HUMAN RESOURCES</div>
         </div>
@@ -1272,7 +1356,7 @@ function val($val, $fallback = '') {
     <div class="pdf-page">
         <div class="page-hdr">
             <div class="page-hdr-logo">
-                <img src="<?php echo APP_URL; ?>/assets/images/vk-logo.jpg" alt="VK LOGISTICS HUB">
+                <img src="<?php echo $vkLogoSrc; ?>" alt="VK LOGISTICS HUB">
             </div>
             <div class="page-hdr-title">HUMAN RESOURCES</div>
         </div>
@@ -1324,7 +1408,7 @@ function val($val, $fallback = '') {
     <div class="pdf-page">
         <div class="page-hdr">
             <div class="page-hdr-logo">
-                <img src="<?php echo APP_URL; ?>/assets/images/vk-logo.jpg" alt="VK LOGISTICS HUB">
+                <img src="<?php echo $vkLogoSrc; ?>" alt="VK LOGISTICS HUB">
             </div>
             <div class="page-hdr-title">HUMAN RESOURCES</div>
         </div>

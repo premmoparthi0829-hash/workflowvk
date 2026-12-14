@@ -318,7 +318,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $is_editable) {
                 if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
                     $photo_filename = 'photo_' . $app_id . '_' . time() . '.' . $ext;
                     $dest = __DIR__ . '/uploads/photos/' . $photo_filename;
+                    if (!is_dir(__DIR__ . '/uploads/photos/')) {
+                        @mkdir(__DIR__ . '/uploads/photos/', 0777, true);
+                    }
                     if (move_uploaded_file($_FILES['passport_photo']['tmp_name'], $dest)) {
+                        $photo_path = 'uploads/photos/' . $photo_filename;
+                    }
+                }
+            } elseif (!empty($_POST['photo_base64']) && strpos($_POST['photo_base64'], 'data:image') === 0) {
+                $b64 = preg_replace('#^data:image/\w+;base64,#i', '', $_POST['photo_base64']);
+                $b64 = str_replace(' ', '+', $b64);
+                $imgData = base64_decode($b64);
+                if ($imgData !== false && strlen($imgData) > 100) {
+                    $photo_filename = 'photo_' . $app_id . '_' . time() . '.jpg';
+                    $dest = __DIR__ . '/uploads/photos/' . $photo_filename;
+                    if (!is_dir(__DIR__ . '/uploads/photos/')) {
+                        @mkdir(__DIR__ . '/uploads/photos/', 0777, true);
+                    }
+                    if (file_put_contents($dest, $imgData)) {
                         $photo_path = 'uploads/photos/' . $photo_filename;
                     }
                 }
@@ -331,7 +348,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $is_editable) {
                 if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
                     $thumb_filename = 'thumb_' . $app_id . '_' . time() . '.' . $ext;
                     $dest = __DIR__ . '/uploads/signatures/' . $thumb_filename;
+                    if (!is_dir(__DIR__ . '/uploads/signatures/')) {
+                        @mkdir(__DIR__ . '/uploads/signatures/', 0777, true);
+                    }
                     if (move_uploaded_file($_FILES['thumb_impression']['tmp_name'], $dest)) {
+                        $thumb_path = 'uploads/signatures/' . $thumb_filename;
+                    }
+                }
+            } elseif (!empty($_POST['thumb_base64']) && strpos($_POST['thumb_base64'], 'data:image') === 0) {
+                $b64 = preg_replace('#^data:image/\w+;base64,#i', '', $_POST['thumb_base64']);
+                $b64 = str_replace(' ', '+', $b64);
+                $imgData = base64_decode($b64);
+                if ($imgData !== false && strlen($imgData) > 50) {
+                    $thumb_filename = 'thumb_' . $app_id . '_' . time() . '.png';
+                    $dest = __DIR__ . '/uploads/signatures/' . $thumb_filename;
+                    if (!is_dir(__DIR__ . '/uploads/signatures/')) {
+                        @mkdir(__DIR__ . '/uploads/signatures/', 0777, true);
+                    }
+                    if (file_put_contents($dest, $imgData)) {
                         $thumb_path = 'uploads/signatures/' . $thumb_filename;
                     }
                 }
@@ -348,13 +382,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $is_editable) {
                         $sig_path = 'uploads/signatures/' . $sig_filename;
                     }
                 }
-            } elseif (!empty($signature_data) && strpos($signature_data, 'data:image/png;base64,') === 0) {
-                $data_img = str_replace('data:image/png;base64,', '', $signature_data);
+            } elseif (!empty($signature_data) && strpos($signature_data, 'data:image') === 0) {
+                $data_img = preg_replace('#^data:image/\w+;base64,#i', '', $signature_data);
                 $data_img = str_replace(' ', '+', $data_img);
                 $decoded = base64_decode($data_img);
-                if ($decoded !== false) {
+                if ($decoded !== false && strlen($decoded) > 50) {
                     $sig_filename = 'sig_emp_' . $app_id . '_' . time() . '.png';
                     $dest = __DIR__ . '/uploads/signatures/' . $sig_filename;
+                    if (!is_dir(__DIR__ . '/uploads/signatures/')) {
+                        @mkdir(__DIR__ . '/uploads/signatures/', 0777, true);
+                    }
                     if (file_put_contents($dest, $decoded)) {
                         $sig_path = 'uploads/signatures/' . $sig_filename;
                     }
@@ -1552,6 +1589,7 @@ function lbl($key, $lang = 'bilingual') {
                             </div>
                             <?php if ($is_editable): ?>
                                 <input type="file" class="d-none" id="passport_photo" name="passport_photo" accept="image/*" onchange="previewPhoto(this)">
+                                <input type="hidden" name="photo_base64" id="photo_base64">
                                 <button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('passport_photo').click()">
                                     <i class="fas fa-upload me-1"></i> Choose Photo
                                 </button>
@@ -2307,7 +2345,7 @@ function lbl($key, $lang = 'bilingual') {
                             <label class="form-label"><?php echo lbl('left_thumb_impression', $lang); ?>: <span class="badge bg-secondary">Optional</span></label>
                             <div class="p-3 border rounded bg-light text-center">
                                 <?php if (!empty($signature['thumb_impression_path']) && file_exists(__DIR__ . '/' . $signature['thumb_impression_path'])): ?>
-                                    <div class="mb-2">
+                                    <div class="mb-2" id="existingThumbContainer">
                                         <img src="<?php echo htmlspecialchars($signature['thumb_impression_path']); ?>" alt="Thumb Impression" style="max-height: 90px;" class="rounded border bg-white p-1" id="existingThumbImg">
                                     </div>
                                 <?php else: ?>
@@ -2316,6 +2354,7 @@ function lbl($key, $lang = 'bilingual') {
                                 
                                 <?php if ($is_editable): ?>
                                     <input type="file" class="form-control mt-2" name="thumb_impression" id="thumbImpressionInput" accept="image/*" onchange="previewThumbUpload(this)">
+                                    <input type="hidden" name="thumb_base64" id="thumb_base64">
                                     <div class="text-muted mt-2" style="font-size: 13px;">Upload photo or scan of left thumb ink impression</div>
                                     <div id="thumbFilePreviewContainer" class="mt-2 text-center d-none">
                                         <img id="thumbFilePreview" src="#" alt="Thumb Preview" style="max-height: 80px;" class="border rounded bg-white p-1">
@@ -2761,12 +2800,16 @@ function lbl($key, $lang = 'bilingual') {
             reader.onload = function(e) {
                 const img = document.getElementById('photo_preview');
                 const ph = document.getElementById('photo_placeholder');
+                const b64 = document.getElementById('photo_base64');
                 if (img) {
                     img.src = e.target.result;
                     img.style.display = 'block';
                 }
                 if (ph) {
                     ph.style.display = 'none';
+                }
+                if (b64) {
+                    b64.value = e.target.result;
                 }
             }
             reader.readAsDataURL(input.files[0]);
@@ -2878,6 +2921,7 @@ function lbl($key, $lang = 'bilingual') {
             const previewContainer = document.getElementById('sigFilePreviewContainer');
             const previewImg = document.getElementById('sigFilePreview');
             const iconPlaceholder = document.getElementById('sigIconPlaceholder');
+            const existingSig = document.getElementById('existingSignatureImg');
             
             if (file.type.startsWith('image/')) {
                 const reader = new FileReader();
@@ -2885,6 +2929,9 @@ function lbl($key, $lang = 'bilingual') {
                     if (previewImg) previewImg.src = e.target.result;
                     if (previewContainer) previewContainer.classList.remove('d-none');
                     if (iconPlaceholder) iconPlaceholder.classList.add('d-none');
+                    if (existingSig) existingSig.style.display = 'none';
+                    const sigData = document.getElementById('signatureData');
+                    if (sigData) sigData.value = e.target.result;
                 };
                 reader.readAsDataURL(file);
             } else {
@@ -2902,6 +2949,8 @@ function lbl($key, $lang = 'bilingual') {
             const previewContainer = document.getElementById('thumbFilePreviewContainer');
             const previewImg = document.getElementById('thumbFilePreview');
             const iconPlaceholder = document.getElementById('thumbIconPlaceholder');
+            const existingThumb = document.getElementById('existingThumbImg');
+            const existingThumbContainer = document.getElementById('existingThumbContainer');
             
             if (file.type.startsWith('image/')) {
                 const reader = new FileReader();
@@ -2909,6 +2958,10 @@ function lbl($key, $lang = 'bilingual') {
                     if (previewImg) previewImg.src = e.target.result;
                     if (previewContainer) previewContainer.classList.remove('d-none');
                     if (iconPlaceholder) iconPlaceholder.classList.add('d-none');
+                    if (existingThumb) existingThumb.style.display = 'none';
+                    if (existingThumbContainer) existingThumbContainer.style.display = 'none';
+                    const b64 = document.getElementById('thumb_base64');
+                    if (b64) b64.value = e.target.result;
                 };
                 reader.readAsDataURL(file);
             }
@@ -3091,6 +3144,16 @@ function openPdfPreviewModal() {
         formObj[k] = v;
     }
 
+    // Capture Candidate Passport Photo (Live uploaded base64 or stored URL)
+    const photoImg = document.getElementById('photo_preview');
+    const photoBase64 = document.getElementById('photo_base64')?.value;
+    if (photoBase64 && photoBase64.startsWith('data:image')) {
+        formObj['photo_data'] = photoBase64;
+    } else if (photoImg && photoImg.src && photoImg.style.display !== 'none' && !photoImg.src.includes('avatar-placeholder')) {
+        formObj['photo_data'] = photoImg.src;
+    }
+    formObj['photo_path'] = '<?php echo htmlspecialchars($personal["photo_path"] ?? ""); ?>';
+
     // Capture drawn canvas signature if present
     const sigCanvas = document.getElementById('signaturePad');
     if (sigCanvas && typeof sigCanvas.toDataURL === 'function') {
@@ -3101,6 +3164,36 @@ function openPdfPreviewModal() {
             }
         } catch(e) {}
     }
+
+    // Capture uploaded signature file preview or existing
+    const sigFileImg = document.getElementById('sigFilePreview');
+    const sigContainer = document.getElementById('sigFilePreviewContainer');
+    const sigDataInput = document.getElementById('signatureData');
+    const existingSigImg = document.getElementById('existingSignatureImg');
+
+    if (sigDataInput && sigDataInput.value && sigDataInput.value.startsWith('data:image')) {
+        formObj['signature_data'] = sigDataInput.value;
+    } else if (sigFileImg && sigFileImg.src && sigFileImg.src !== '#' && !sigFileImg.src.endsWith('#') && sigContainer && !sigContainer.classList.contains('d-none')) {
+        formObj['signature_data'] = sigFileImg.src;
+    } else if (existingSigImg && existingSigImg.src && existingSigImg.style.display !== 'none') {
+        formObj['signature_data'] = existingSigImg.getAttribute('src');
+    }
+    formObj['signature_image_path'] = '<?php echo htmlspecialchars($signature["signature_image_path"] ?? ""); ?>';
+
+    // Capture Left Thumb Impression (Live uploaded preview, base64, or existing)
+    const thumbFileImg = document.getElementById('thumbFilePreview');
+    const thumbContainer = document.getElementById('thumbFilePreviewContainer');
+    const thumbBase64 = document.getElementById('thumb_base64')?.value;
+    const existingThumbImg = document.getElementById('existingThumbImg');
+
+    if (thumbBase64 && thumbBase64.startsWith('data:image')) {
+        formObj['thumb_impression_data'] = thumbBase64;
+    } else if (thumbFileImg && thumbFileImg.src && thumbFileImg.src !== '#' && !thumbFileImg.src.endsWith('#') && thumbContainer && !thumbContainer.classList.contains('d-none')) {
+        formObj['thumb_impression_data'] = thumbFileImg.src;
+    } else if (existingThumbImg && existingThumbImg.src && existingThumbImg.style.display !== 'none') {
+        formObj['thumb_impression_data'] = existingThumbImg.getAttribute('src');
+    }
+    formObj['thumb_impression_path'] = '<?php echo htmlspecialchars($signature["thumb_impression_path"] ?? ""); ?>';
 
     formObj['is_preview'] = '1';
     formObj['id'] = '<?php echo $app_id ?? 0; ?>';
