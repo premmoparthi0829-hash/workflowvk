@@ -340,11 +340,22 @@ $fmtDays = function ($v): string {
             min-height: 1116px;
             margin: 0 auto;
             background: #ffffff;
-            padding: 52px 54px 44px;
+            padding: 24px 26px;
             box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
             position: relative;
             display: flex;
             flex-direction: column;
+        }
+
+        .sheet-border-box {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            border: 1.5px solid #94a3b8;
+            border-radius: 6px;
+            padding: 34px 36px 24px;
+            background: #ffffff;
+            position: relative;
         }
 
         .draft-watermark {
@@ -676,7 +687,8 @@ $fmtDays = function ($v): string {
             color: #475569;
             line-height: 1.5;
             padding-bottom: 14px;
-            margin-bottom: 16px;
+            border-bottom: 1px solid #e2e8f0;
+            margin-bottom: 14px;
             word-break: break-word;
         }
 
@@ -696,22 +708,51 @@ $fmtDays = function ($v): string {
             word-break: break-word;
         }
 
+        .system-note {
+            text-align: center;
+            font-size: 8.2pt;
+            color: #64748b;
+            margin-top: 2px;
+            margin-bottom: 16px;
+        }
+
         .payslip-footer {
             margin-top: auto;
             padding-top: 14px;
-            border-top: 1px solid #e2e8f0;
+            border-top: 1px solid #f1f5f9;
             display: flex;
-            justify-content: space-between;
+            justify-content: center;
             align-items: center;
-            gap: 12px;
-            font-size: 8pt;
-            color: #94a3b8;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 8.6pt;
+            color: #475569;
         }
 
-        .system-note {
-            text-align: center;
-            font-size: 8pt;
-            color: #94a3b8;
+        .footer-powered {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            color: #64748b;
+        }
+
+        .footer-mini-logo {
+            height: 20px;
+            width: auto;
+            max-width: 90px;
+            vertical-align: middle;
+        }
+
+        .footer-sep {
+            color: #cbd5e1;
+            font-weight: 400;
+        }
+
+        .footer-contact a,
+        .footer-highlight {
+            color: #2563eb;
+            font-weight: 500;
+            text-decoration: none;
         }
 
         /* Ensure html2pdf export container sits flush at (0,0) with exact 100% A4 width */
@@ -749,7 +790,7 @@ $fmtDays = function ($v): string {
                 max-width: 210mm;
                 min-height: 295mm;
                 box-shadow: none;
-                padding: 14mm 14mm 12mm;
+                padding: 7mm 7mm;
             }
         }
     </style>
@@ -791,6 +832,7 @@ $fmtDays = function ($v): string {
 
     <div class="sheet-stage">
     <div class="sheet-wrap" id="payslipSheet">
+        <div class="sheet-border-box">
         <?php if ($payslip['status'] === 'draft'): ?>
             <div class="draft-watermark">DRAFT</div>
         <?php endif; ?>
@@ -1038,9 +1080,32 @@ $fmtDays = function ($v): string {
         </div>
         <?php endif; ?>
 
+        <div class="system-note">
+            -- This is a system-generated document. --
+        </div>
+
         <div class="payslip-footer">
-            <span><?php echo htmlspecialchars((string)($payslip['company_address'] ?? '')); ?></span>
-            <span class="system-note">-- This is a system-generated document. --</span>
+            <?php if ($logoSrc !== ''): ?>
+                <span class="footer-powered">
+                    <span>Powered by</span>
+                    <img src="<?php echo $logoSrc; ?>" alt="Logo" class="footer-mini-logo">
+                </span>
+                <?php if (!empty($payslip['company_address'])): ?>
+                    <span class="footer-sep">|</span>
+                <?php endif; ?>
+            <?php endif; ?>
+            <?php if (!empty($payslip['company_address'])): ?>
+                <?php
+                    $addrSafe = htmlspecialchars((string)$payslip['company_address']);
+                    $addrFormatted = preg_replace(
+                        '/([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|(?:https?:\/\/|www\.)[^\s<]+)/i',
+                        '<span class="footer-highlight">$1</span>',
+                        $addrSafe
+                    );
+                ?>
+                <span class="footer-contact"><?php echo $addrFormatted; ?></span>
+            <?php endif; ?>
+        </div>
         </div>
     </div>
     </div>
