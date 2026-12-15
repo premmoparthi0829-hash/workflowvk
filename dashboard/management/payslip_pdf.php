@@ -175,8 +175,12 @@ $displayMonthYear = date('F Y', strtotime($payslip['pay_month'] . '-01'));
 $payDateDisplay = !empty($payslip['pay_date'])
     ? date('d/m/Y', strtotime($payslip['pay_date']))
     : date('d/m/Y', strtotime(date('Y-m-t', strtotime($payslip['pay_month'] . '-01'))));
-$safeCode = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string)($payslip['employee_code'] ?: $payslip['employee_name']));
-$pdfFilename = "Payslip_{$safeCode}_{$monthTitle}.pdf";
+$pdfUserSlug = trim((string)preg_replace('/[^a-z0-9]+/', '_', strtolower((string)($payslip['employee_name'] ?? ''))), '_');
+if ($pdfUserSlug === '') {
+    $pdfUserSlug = 'employee';
+}
+$pdfMonthSlug = strtolower($monthTitle);
+$pdfFilename = "payslip_{$pdfUserSlug}_{$pdfMonthSlug}.pdf";
 $autoPrint = !empty($_GET['auto_print']);
 $autoDownload = !empty($_GET['download']);
 
@@ -199,7 +203,7 @@ $fmtDays = function ($v): string {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Payslip Preview - <?php echo htmlspecialchars($payslip['employee_name']); ?> (<?php echo htmlspecialchars($displayMonthYear); ?>)</title>
+    <title><?php echo htmlspecialchars(pathinfo($pdfFilename, PATHINFO_FILENAME)); ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -207,7 +211,7 @@ $fmtDays = function ($v): string {
     <style>
         @page {
             size: A4 portrait;
-            margin: 10mm;
+            margin: 0;
         }
 
         * {
@@ -219,29 +223,31 @@ $fmtDays = function ($v): string {
         body {
             margin: 0;
             padding: 0;
-            background: #2b2b2b;
+            background: #1e293b;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
             color: #0f172a;
             font-size: 9.5pt;
             line-height: 1.45;
         }
 
-        /* Clean White Preview Toolbar Matching Screenshot */
+        /* Clean White Preview Toolbar */
         .no-print-bar {
             position: sticky;
             top: 0;
             z-index: 9999;
             background: #ffffff;
             border-bottom: 1px solid #e2e8f0;
-            padding: 14px 28px;
+            padding: 12px 24px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+            flex-wrap: wrap;
+            gap: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
         }
 
         .preview-heading {
-            font-size: 20px;
+            font-size: 18px;
             font-weight: 700;
             color: #0f172a;
             display: flex;
@@ -262,12 +268,13 @@ $fmtDays = function ($v): string {
         .toolbar-actions {
             display: flex;
             align-items: center;
-            gap: 10px;
+            flex-wrap: wrap;
+            gap: 8px;
         }
 
         .toolbar-btn {
             border-radius: 6px;
-            padding: 9px 18px;
+            padding: 8px 16px;
             font-weight: 600;
             font-size: 13.5px;
             cursor: pointer;
@@ -307,15 +314,26 @@ $fmtDays = function ($v): string {
         }
         .btn-download:hover { background: #d92d20; }
 
-        /* A4 Payslip Sheet */
+        /* Stage wrapper allows horizontal scroll on narrow screens without shrinking A4 frame */
+        .sheet-stage {
+            width: 100%;
+            overflow-x: auto;
+            padding: 24px 16px 40px;
+        }
+
+        /* Exact A4 Portrait Sheet (210mm x 297mm = 794px x 1122px @ 96DPI) */
         .sheet-wrap {
-            width: 210mm;
-            min-height: 277mm;
-            margin: 10mm auto 18mm;
+            width: 794px;
+            max-width: 794px;
+            min-height: 1116px;
+            margin: 0 auto;
             background: #ffffff;
-            padding: 15mm 14mm;
-            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
+            padding: 52px 54px 44px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
             position: relative;
+            display: flex;
+            flex-direction: column;
+            border-top: 4px solid #16a34a;
         }
 
         .draft-watermark {
@@ -333,56 +351,63 @@ $fmtDays = function ($v): string {
 
         /* Header */
         .card-top {
-            display: flex;
-            justify-content: space-between;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
             align-items: center;
             gap: 20px;
-            padding-bottom: 16px;
+            padding-bottom: 18px;
             border-bottom: 1px solid #e2e8f0;
-            margin-bottom: 22px;
+            margin-bottom: 24px;
         }
 
         .company-brand {
             display: flex;
             align-items: center;
             gap: 14px;
-            max-width: 66%;
+            min-width: 0;
         }
 
         .company-logo {
-            height: 46px;
+            height: 48px;
             width: auto;
-            max-width: 110px;
-            object-fit: contain;
+            max-width: 130px;
+            flex-shrink: 0;
+        }
+
+        .company-text {
+            min-width: 0;
         }
 
         .company-name {
-            font-size: 14.5pt;
+            font-size: 15pt;
             font-weight: 800;
             color: #0f172a;
             letter-spacing: 0.2px;
             margin-bottom: 2px;
+            overflow-wrap: break-word;
         }
 
         .company-address {
             font-size: 8.6pt;
             color: #64748b;
-            line-height: 1.4;
+            line-height: 1.45;
+            overflow-wrap: break-word;
         }
 
         .month-badge-top {
             text-align: right;
             flex-shrink: 0;
+            white-space: nowrap;
         }
 
         .month-badge-top .lbl {
-            font-size: 8.5pt;
+            font-size: 8.4pt;
             color: #64748b;
             margin-bottom: 2px;
         }
 
         .month-badge-top .val {
-            font-size: 12.5pt;
+            font-size: 13pt;
             font-weight: 700;
             color: #0f172a;
         }
@@ -390,14 +415,14 @@ $fmtDays = function ($v): string {
         /* Top 2-Col: Employee Summary (Left) | Green Net Pay Card (Right) */
         .summary-hero-grid {
             display: grid;
-            grid-template-columns: 1.35fr 1fr;
-            gap: 28px;
+            grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+            gap: 24px;
             align-items: start;
             margin-bottom: 24px;
         }
 
         .summary-title {
-            font-size: 8.5pt;
+            font-size: 8.4pt;
             font-weight: 700;
             color: #64748b;
             letter-spacing: 0.8px;
@@ -409,10 +434,11 @@ $fmtDays = function ($v): string {
             width: 100%;
             border-collapse: collapse;
             font-size: 9.2pt;
+            table-layout: fixed;
         }
 
         .emp-summary-table td {
-            padding: 4.5px 2px;
+            padding: 5px 2px;
             vertical-align: top;
         }
 
@@ -432,11 +458,12 @@ $fmtDays = function ($v): string {
         .emp-summary-table td.val {
             color: #0f172a;
             font-weight: 500;
+            word-break: break-word;
         }
 
         /* Mint-Green Net Pay Summary Card (Right) */
         .net-card-top {
-            border: 1px solid #e2e8f0;
+            border: 1px solid #cbd5e1;
             border-radius: 10px;
             overflow: hidden;
             background: #ffffff;
@@ -444,7 +471,7 @@ $fmtDays = function ($v): string {
 
         .net-card-green {
             background: #edf9f0;
-            padding: 16px 20px;
+            padding: 16px 18px;
             border-bottom: 1px solid #e2e8f0;
         }
 
@@ -469,7 +496,7 @@ $fmtDays = function ($v): string {
         }
 
         .net-card-days {
-            padding: 12px 20px;
+            padding: 12px 18px;
         }
 
         .net-days-table {
@@ -479,12 +506,12 @@ $fmtDays = function ($v): string {
         }
 
         .net-days-table td {
-            padding: 3.5px 0;
+            padding: 4px 0;
         }
 
         .net-days-table td.d-lbl {
             color: #64748b;
-            width: 56%;
+            width: 58%;
         }
 
         .net-days-table td.d-col {
@@ -496,21 +523,39 @@ $fmtDays = function ($v): string {
         .net-days-table td.d-val {
             color: #0f172a;
             font-weight: 600;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
         }
 
         /* Rounded Income Details Box */
         .income-box {
-            border: 1px solid #e2e8f0;
+            border: 1px solid #cbd5e1;
             border-radius: 10px;
-            padding: 16px 22px;
-            margin-bottom: 18px;
+            padding: 18px 20px;
+            margin-bottom: 20px;
             background: #ffffff;
         }
 
         .income-panes {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 32px;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 0;
+            align-items: stretch;
+        }
+
+        .income-pane {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .income-pane-left {
+            padding-right: 20px;
+        }
+
+        .income-pane-right {
+            padding-left: 20px;
+            border-left: 1px solid #e2e8f0;
         }
 
         .pane-table {
@@ -525,8 +570,9 @@ $fmtDays = function ($v): string {
             color: #0f172a;
             text-transform: uppercase;
             letter-spacing: 0.4px;
-            padding-bottom: 8px;
+            padding-bottom: 9px;
             border-bottom: 1px dashed #cbd5e1;
+            text-align: left;
         }
 
         .pane-table thead th:last-child {
@@ -534,32 +580,37 @@ $fmtDays = function ($v): string {
         }
 
         .pane-table tbody td {
-            padding: 8px 0;
+            padding: 9px 0;
             color: #1e293b;
+            vertical-align: top;
+            word-break: break-word;
         }
 
         .pane-table tbody td:last-child {
             text-align: right;
             font-weight: 600;
             color: #0f172a;
+            white-space: nowrap;
+            padding-left: 10px;
             font-variant-numeric: tabular-nums;
         }
 
-        .pane-table tfoot td {
-            padding-top: 10px;
+        .pane-total-row {
+            margin-top: auto;
+            padding-top: 11px;
+            border-top: 1px dashed #cbd5e1;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
             font-weight: 700;
             color: #0f172a;
             font-size: 9.4pt;
-        }
-
-        .pane-table tfoot td:last-child {
-            text-align: right;
             font-variant-numeric: tabular-nums;
         }
 
         /* Bottom Total Net Payable Bar */
         .net-pay-banner {
-            border: 1px solid #e2e8f0;
+            border: 1px solid #cbd5e1;
             border-radius: 10px;
             display: flex;
             justify-content: space-between;
@@ -569,8 +620,9 @@ $fmtDays = function ($v): string {
         }
 
         .net-pay-banner-left {
-            padding: 14px 20px;
+            padding: 14px 18px;
             flex: 1;
+            min-width: 0;
         }
 
         .net-pay-banner-left .title {
@@ -589,14 +641,16 @@ $fmtDays = function ($v): string {
 
         .net-pay-banner-right {
             background: #edf9f0;
+            border-left: 1px solid #dcfce7;
             min-width: 170px;
-            padding: 14px 22px;
+            padding: 14px 20px;
             display: flex;
             align-items: center;
             justify-content: flex-end;
             font-size: 13pt;
             font-weight: 700;
             color: #0f172a;
+            white-space: nowrap;
             font-variant-numeric: tabular-nums;
         }
 
@@ -604,9 +658,10 @@ $fmtDays = function ($v): string {
             text-align: right;
             font-size: 8.8pt;
             color: #475569;
+            line-height: 1.5;
             padding-bottom: 14px;
-            border-bottom: 1px solid #e2e8f0;
             margin-bottom: 16px;
+            word-break: break-word;
         }
 
         .words-line strong {
@@ -620,15 +675,45 @@ $fmtDays = function ($v): string {
             background: #f8fafc;
             border: 1px solid #e2e8f0;
             border-radius: 6px;
-            padding: 8px 12px;
+            padding: 9px 12px;
             margin-bottom: 14px;
+            word-break: break-word;
+        }
+
+        .payslip-footer {
+            margin-top: auto;
+            padding-top: 14px;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            font-size: 8pt;
+            color: #94a3b8;
         }
 
         .system-note {
             text-align: center;
             font-size: 8pt;
             color: #94a3b8;
-            margin-top: 10px;
+        }
+
+        /* Ensure html2pdf export container sits flush at (0,0) with exact 100% A4 width */
+        .html2pdf__overlay {
+            overflow: visible !important;
+        }
+        .html2pdf__container {
+            left: 0 !important;
+            right: auto !important;
+            margin: 0 !important;
+        }
+        .html2pdf__container .sheet-wrap {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-height: 295.5mm !important;
+            margin: 0 !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
         }
 
         @media print {
@@ -638,12 +723,18 @@ $fmtDays = function ($v): string {
             .no-print-bar {
                 display: none !important;
             }
+            .sheet-stage {
+                padding: 0;
+                overflow: visible;
+            }
             .sheet-wrap {
                 margin: 0;
-                width: 100%;
-                min-height: auto;
+                width: 210mm;
+                max-width: 210mm;
+                min-height: 295mm;
                 box-shadow: none;
-                padding: 8mm 8mm;
+                padding: 14mm 14mm 12mm;
+                border-top-width: 4px;
             }
         }
     </style>
@@ -683,6 +774,7 @@ $fmtDays = function ($v): string {
         </div>
     </div>
 
+    <div class="sheet-stage">
     <div class="sheet-wrap" id="payslipSheet">
         <?php if ($payslip['status'] === 'draft'): ?>
             <div class="draft-watermark">DRAFT</div>
@@ -694,7 +786,7 @@ $fmtDays = function ($v): string {
                 <?php if ($logoSrc !== ''): ?>
                     <img src="<?php echo $logoSrc; ?>" alt="<?php echo htmlspecialchars($payslip['company_name']); ?>" class="company-logo">
                 <?php endif; ?>
-                <div>
+                <div class="company-text">
                     <div class="company-name"><?php echo htmlspecialchars($payslip['company_name']); ?></div>
                     <div class="company-address"><?php echo htmlspecialchars($payslip['company_address']); ?></div>
                 </div>
@@ -830,75 +922,75 @@ $fmtDays = function ($v): string {
         <!-- Rounded Earnings & Deductions Box -->
         <div class="income-box">
             <div class="income-panes">
-                <table class="pane-table">
-                    <thead>
-                        <tr>
-                            <th>Earnings</th>
-                            <th>Amount</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Basic</td>
-                            <td><?php echo $fmtMoney($payslip['basic_salary']); ?></td>
-                        </tr>
-                        <?php if ((float)$payslip['hra_salary'] > 0): ?>
-                        <tr>
-                            <td>House Rent Allowance</td>
-                            <td><?php echo $fmtMoney($payslip['hra_salary']); ?></td>
-                        </tr>
-                        <?php endif; ?>
-                        <?php foreach ($extraEarnings as $ee): ?>
-                        <tr>
-                            <td><?php echo htmlspecialchars((string)($ee['label'] ?? 'Allowance')); ?></td>
-                            <td><?php echo $fmtMoney($ee['amount'] ?? 0); ?></td>
-                        </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                    <tfoot>
-                        <tr>
-                            <td>Gross Earnings</td>
-                            <td><?php echo $fmtMoney($payslip['gross_earnings']); ?></td>
-                        </tr>
-                    </tfoot>
-                </table>
+                <div class="income-pane income-pane-left">
+                    <table class="pane-table">
+                        <thead>
+                            <tr>
+                                <th>Earnings</th>
+                                <th>Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Basic</td>
+                                <td><?php echo $fmtMoney($payslip['basic_salary']); ?></td>
+                            </tr>
+                            <?php if ((float)$payslip['hra_salary'] > 0): ?>
+                            <tr>
+                                <td>House Rent Allowance</td>
+                                <td><?php echo $fmtMoney($payslip['hra_salary']); ?></td>
+                            </tr>
+                            <?php endif; ?>
+                            <?php foreach ($extraEarnings as $ee): ?>
+                            <tr>
+                                <td><?php echo htmlspecialchars((string)($ee['label'] ?? 'Allowance')); ?></td>
+                                <td><?php echo $fmtMoney($ee['amount'] ?? 0); ?></td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                    <div class="pane-total-row">
+                        <span>Gross Earnings</span>
+                        <span><?php echo $fmtMoney($payslip['gross_earnings']); ?></span>
+                    </div>
+                </div>
 
-                <table class="pane-table">
-                    <thead>
-                        <tr>
-                            <th>Deductions</th>
-                            <th>Amount</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Profession Tax</td>
-                            <td><?php echo $fmtMoney($payslip['pt_deduction']); ?></td>
-                        </tr>
-                        <tr>
-                            <td>Provident Fund</td>
-                            <td><?php echo $fmtMoney($payslip['pf_deduction']); ?></td>
-                        </tr>
-                        <?php if ((float)$payslip['esic_deduction'] > 0): ?>
-                        <tr>
-                            <td>ESIC</td>
-                            <td><?php echo $fmtMoney($payslip['esic_deduction']); ?></td>
-                        </tr>
-                        <?php endif; ?>
-                        <?php foreach ($extraDeductions as $ed): ?>
-                        <tr>
-                            <td><?php echo htmlspecialchars((string)($ed['label'] ?? 'Deduction')); ?></td>
-                            <td><?php echo $fmtMoney($ed['amount'] ?? 0); ?></td>
-                        </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                    <tfoot>
-                        <tr>
-                            <td>Total Deductions</td>
-                            <td><?php echo $fmtMoney($payslip['gross_deductions']); ?></td>
-                        </tr>
-                    </tfoot>
-                </table>
+                <div class="income-pane income-pane-right">
+                    <table class="pane-table">
+                        <thead>
+                            <tr>
+                                <th>Deductions</th>
+                                <th>Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Profession Tax</td>
+                                <td><?php echo $fmtMoney($payslip['pt_deduction']); ?></td>
+                            </tr>
+                            <tr>
+                                <td>Provident Fund</td>
+                                <td><?php echo $fmtMoney($payslip['pf_deduction']); ?></td>
+                            </tr>
+                            <?php if ((float)$payslip['esic_deduction'] > 0): ?>
+                            <tr>
+                                <td>ESIC</td>
+                                <td><?php echo $fmtMoney($payslip['esic_deduction']); ?></td>
+                            </tr>
+                            <?php endif; ?>
+                            <?php foreach ($extraDeductions as $ed): ?>
+                            <tr>
+                                <td><?php echo htmlspecialchars((string)($ed['label'] ?? 'Deduction')); ?></td>
+                                <td><?php echo $fmtMoney($ed['amount'] ?? 0); ?></td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                    <div class="pane-total-row">
+                        <span>Total Deductions</span>
+                        <span><?php echo $fmtMoney($payslip['gross_deductions']); ?></span>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -921,9 +1013,11 @@ $fmtDays = function ($v): string {
         </div>
         <?php endif; ?>
 
-        <div class="system-note">
-            -- This is a system-generated document. --
+        <div class="payslip-footer">
+            <span><?php echo htmlspecialchars($payslip['company_name']); ?> · <?php echo htmlspecialchars($displayMonthYear); ?></span>
+            <span class="system-note">-- This is a system-generated document. --</span>
         </div>
+    </div>
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -965,21 +1059,34 @@ $fmtDays = function ($v): string {
                 btn.disabled = true;
                 btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generating...';
             }
+            const origScrollX = window.scrollX || 0;
+            const origScrollY = window.scrollY || 0;
+            window.scrollTo(0, 0);
             const opt = {
-                margin: [8, 8, 8, 8],
+                margin: 0,
                 filename: <?php echo json_encode($pdfFilename); ?>,
                 image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { scale: 2, backgroundColor: '#ffffff', logging: false },
+                pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
+                html2canvas: {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    scrollX: 0,
+                    scrollY: 0
+                },
                 jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
             };
             html2pdf().set(opt).from(element).save()
                 .then(function() {
+                    window.scrollTo(origScrollX, origScrollY);
                     if (btn) {
                         btn.disabled = false;
                         btn.innerHTML = origHtml;
                     }
                 })
                 .catch(function(err) {
+                    window.scrollTo(origScrollX, origScrollY);
                     console.error('PDF export error:', err);
                     if (btn) {
                         btn.disabled = false;
