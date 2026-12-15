@@ -27,6 +27,7 @@ if (!function_exists('ensurePayrollSchema')) {
             `weekly_off_days` VARCHAR(100) NOT NULL DEFAULT '7',
             `custom_holiday_rules_json` LONGTEXT NULL,
             `deduct_absent_as_lop` TINYINT(1) NOT NULL DEFAULT 1,
+            `per_day_basis` ENUM('month_days', 'fixed_30') NOT NULL DEFAULT 'month_days',
             `default_basic_pct` DECIMAL(5,2) NOT NULL DEFAULT 50.00,
             `default_hra_pct` DECIMAL(5,2) NOT NULL DEFAULT 50.00,
             `default_pf_pct` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
@@ -113,6 +114,8 @@ if (!function_exists('ensurePayrollSchema')) {
             `pf_deduction` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
             `pt_deduction` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
             `esic_deduction` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+            `per_day_salary` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+            `lop_deduction` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `gross_deductions` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `net_payable` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             `net_payable_words` VARCHAR(255) NOT NULL,
@@ -142,6 +145,7 @@ if (!function_exists('ensurePayrollSchema')) {
             'include_holidays_table' => "ALTER TABLE `company_payroll_settings` ADD COLUMN `include_holidays_table` TINYINT(1) NOT NULL DEFAULT 1 AFTER `weekly_off_rule`",
             'weekly_off_days' => "ALTER TABLE `company_payroll_settings` ADD COLUMN `weekly_off_days` VARCHAR(100) NOT NULL DEFAULT '7' AFTER `include_holidays_table`",
             'custom_holiday_rules_json' => "ALTER TABLE `company_payroll_settings` ADD COLUMN `custom_holiday_rules_json` LONGTEXT NULL AFTER `weekly_off_days`",
+            'per_day_basis' => "ALTER TABLE `company_payroll_settings` ADD COLUMN `per_day_basis` ENUM('month_days', 'fixed_30') NOT NULL DEFAULT 'month_days' AFTER `deduct_absent_as_lop`",
         ];
         foreach ($settingsUpgrades as $col => $sql) {
             if (!in_array($col, $settingsCols, true)) {
@@ -159,6 +163,8 @@ if (!function_exists('ensurePayrollSchema')) {
         // Idempotent column upgrades for existing installations
         $existingCols = $db->query("SHOW COLUMNS FROM `payslips`")->fetchAll(PDO::FETCH_COLUMN);
         $upgrades = [
+            'per_day_salary' => "ALTER TABLE `payslips` ADD COLUMN `per_day_salary` DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER `esic_deduction`",
+            'lop_deduction' => "ALTER TABLE `payslips` ADD COLUMN `lop_deduction` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `per_day_salary`",
             'pay_date' => "ALTER TABLE `payslips` ADD COLUMN `pay_date` DATE NULL AFTER `remarks`",
             'extra_fields_json' => "ALTER TABLE `payslips` ADD COLUMN `extra_fields_json` LONGTEXT NULL AFTER `pay_date`",
             'extra_earnings_json' => "ALTER TABLE `payslips` ADD COLUMN `extra_earnings_json` LONGTEXT NULL AFTER `extra_fields_json`",
@@ -214,6 +220,7 @@ if (!function_exists('getCompanyPayrollSettings')) {
                 'weekly_off_days' => '7',
                 'custom_holiday_rules_json' => '[]',
                 'deduct_absent_as_lop' => 1,
+                'per_day_basis' => 'month_days',
                 'default_basic_pct' => 50.00,
                 'default_hra_pct' => 50.00,
                 'default_pf_pct' => 0.00,
@@ -231,6 +238,9 @@ if (!function_exists('getCompanyPayrollSettings')) {
         }
         if (!isset($row['custom_holiday_rules_json'])) {
             $row['custom_holiday_rules_json'] = '[]';
+        }
+        if (empty($row['per_day_basis']) || !in_array($row['per_day_basis'], ['month_days', 'fixed_30'], true)) {
+            $row['per_day_basis'] = 'month_days';
         }
         return $row;
     }
@@ -691,16 +701,31 @@ if (!function_exists('deriveAttendanceBreakdownIfMissing')) {
     }
 }
 
+if (!function_exists('calculatePerDaySalary')) {
+    /**
+     * Compute per-day salary from fixed monthly gross using company per_day_basis ('month_days' or 'fixed_30').
+     */
+    function calculatePerDaySalary(float $monthlyGross, float $monthDays, ?array $settings = null): float
+    {
+        if ($monthlyGross <= 0) {
+            return 0.0;
+        }
+        $basis = $settings['per_day_basis'] ?? 'month_days';
+        $divisor = ($basis === 'fixed_30') ? 30.0 : max(1.0, $monthDays);
+        return round($monthlyGross / $divisor, 2);
+    }
+}
+
 if (!function_exists('calculatePayslipAmounts')) {
     /**
-     * Calculate pro-rated earnings, deductions, net payable, and Indian words.
+     * Calculate fixed earnings, per-day rate, LOP deduction, statutory deductions, net payable, and Indian words.
      */
     function calculatePayslipAmounts(array $profile, array $attendance, ?array $settings = null): array
     {
         $monthDays = (float)($attendance['month_days'] ?? 0);
         $paidDays = (float)($attendance['paid_days'] ?? 0);
+        $lopDays = max(0.0, (float)($attendance['leave_days'] ?? 0));
         $prorate = !isset($profile['prorate_by_attendance']) || !empty($profile['prorate_by_attendance']);
-        $ratio = ($prorate && $monthDays > 0) ? min(1.0, max(0.0, $paidDays / $monthDays)) : 1.0;
 
         $monthlyGross = (float)($profile['monthly_gross'] ?? 0);
         $baseBasic = (float)($profile['basic_amount'] ?? 0);
@@ -714,38 +739,51 @@ if (!function_exists('calculatePayslipAmounts')) {
             $monthlyGross = round($baseBasic + $baseHra, 2);
         }
 
-        $grossSalary = round($monthlyGross * $ratio, 2);
-        $basicSalary = round($baseBasic * $ratio, 2);
-
-        if (abs(($baseBasic + $baseHra) - $monthlyGross) < 0.05) {
-            $hraSalary = round($grossSalary - $basicSalary, 2);
-        } else {
-            $hraSalary = round($baseHra * $ratio, 2);
-        }
-
-        $grossEarnings = round(max($grossSalary, $basicSalary + $hraSalary), 2);
-        if ($grossSalary <= 0 && ($basicSalary + $hraSalary) > 0) {
-            $grossSalary = $grossEarnings;
-        }
+        $perDaySalary = calculatePerDaySalary($monthlyGross, $monthDays, $settings);
 
         if ($paidDays <= 0) {
+            $grossSalary = 0.0;
+            $basicSalary = 0.0;
+            $hraSalary = 0.0;
+            $grossEarnings = 0.0;
+            $lopDeduction = 0.0;
             $pf = 0.0;
             $pt = 0.0;
             $esic = 0.0;
+            $grossDeductions = 0.0;
+            $netPayable = 0.0;
         } else {
+            // Keep fixed monthly salary in Earnings; reflect absent/LOP days as an explicit LOP Deduction.
+            $grossSalary = round($monthlyGross, 2);
+            $basicSalary = round($baseBasic, 2);
+            $hraSalary = (abs(($baseBasic + $baseHra) - $monthlyGross) < 0.05)
+                ? round($grossSalary - $basicSalary, 2)
+                : round($baseHra, 2);
+
+            $grossEarnings = round(max($grossSalary, $basicSalary + $hraSalary), 2);
+            if ($grossSalary <= 0 && ($basicSalary + $hraSalary) > 0) {
+                $grossSalary = $grossEarnings;
+            }
+
+            $lopDeduction = ($prorate && $lopDays > 0 && $perDaySalary > 0)
+                ? min($grossEarnings, round($lopDays * $perDaySalary, 2))
+                : 0.0;
+
             $pf = round((float)($profile['pf_amount'] ?? 0), 2);
             $pt = round((float)($profile['pt_amount'] ?? 0), 2);
             $esic = round((float)($profile['esic_amount'] ?? 0), 2);
-        }
 
-        $grossDeductions = round($pf + $pt + $esic, 2);
-        $netPayable = round(max(0.0, $grossEarnings - $grossDeductions), 2);
+            $grossDeductions = round($pf + $pt + $esic + $lopDeduction, 2);
+            $netPayable = round(max(0.0, $grossEarnings - $grossDeductions), 2);
+        }
 
         return [
             'gross_salary' => $grossSalary,
             'basic_salary' => $basicSalary,
             'hra_salary' => $hraSalary,
             'gross_earnings' => $grossEarnings,
+            'per_day_salary' => $perDaySalary,
+            'lop_deduction' => $lopDeduction,
             'pf_deduction' => $pf,
             'pt_deduction' => $pt,
             'esic_deduction' => $esic,
@@ -886,6 +924,8 @@ if (!function_exists('upsertPayslipForUser')) {
                 'pf_deduction' => (float)$existing['pf_deduction'],
                 'pt_deduction' => (float)$existing['pt_deduction'],
                 'esic_deduction' => (float)$existing['esic_deduction'],
+                'per_day_salary' => (float)($existing['per_day_salary'] ?? 0),
+                'lop_deduction' => (float)($existing['lop_deduction'] ?? 0),
                 'gross_deductions' => (float)$existing['gross_deductions'],
                 'net_payable' => (float)$existing['net_payable'],
                 'net_payable_words' => $existing['net_payable_words'],
@@ -903,7 +943,7 @@ if (!function_exists('upsertPayslipForUser')) {
                 month_days = ?, paid_holidays = ?, present_days = ?, half_days = ?, absent_days = ?,
                 leave_days = ?, paid_days = ?, cl_days = ?, pl_days = ?, sl_days = ?, total_leaves = ?,
                 gross_salary = ?, basic_salary = ?, hra_salary = ?, gross_earnings = ?,
-                pf_deduction = ?, pt_deduction = ?, esic_deduction = ?, gross_deductions = ?,
+                pf_deduction = ?, pt_deduction = ?, esic_deduction = ?, per_day_salary = ?, lop_deduction = ?, gross_deductions = ?,
                 net_payable = ?, net_payable_words = ?,
                 received_month_label = COALESCE(NULLIF(received_month_label, ''), ?),
                 remarks = COALESCE(remarks, ?),
@@ -916,7 +956,7 @@ if (!function_exists('upsertPayslipForUser')) {
                 $attendance['month_days'], $attendance['paid_holidays'], $attendance['present_days'], $attendance['half_days'], $attendance['absent_days'],
                 $attendance['leave_days'], $attendance['paid_days'], $attendance['cl_days'], $attendance['pl_days'], $attendance['sl_days'], $attendance['total_leaves'],
                 $amounts['gross_salary'], $amounts['basic_salary'], $amounts['hra_salary'], $amounts['gross_earnings'],
-                $amounts['pf_deduction'], $amounts['pt_deduction'], $amounts['esic_deduction'], $amounts['gross_deductions'],
+                $amounts['pf_deduction'], $amounts['pt_deduction'], $amounts['esic_deduction'], $amounts['per_day_salary'], $amounts['lop_deduction'], $amounts['gross_deductions'],
                 $amounts['net_payable'], $amounts['net_payable_words'],
                 $receivedLabel, $remarks,
                 $actorUserId, $existing['id']
@@ -931,7 +971,7 @@ if (!function_exists('upsertPayslipForUser')) {
             month_days, paid_holidays, present_days, half_days, absent_days,
             leave_days, paid_days, cl_days, pl_days, sl_days, total_leaves,
             gross_salary, basic_salary, hra_salary, gross_earnings,
-            pf_deduction, pt_deduction, esic_deduction, gross_deductions,
+            pf_deduction, pt_deduction, esic_deduction, per_day_salary, lop_deduction, gross_deductions,
             net_payable, net_payable_words, received_month_label, remarks,
             status, generated_by
         ) VALUES (
@@ -941,7 +981,7 @@ if (!function_exists('upsertPayslipForUser')) {
             ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?,
-            ?, ?, ?, ?,
+            ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?,
             'draft', ?
         )");
@@ -952,7 +992,7 @@ if (!function_exists('upsertPayslipForUser')) {
             $attendance['month_days'], $attendance['paid_holidays'], $attendance['present_days'], $attendance['half_days'], $attendance['absent_days'],
             $attendance['leave_days'], $attendance['paid_days'], $attendance['cl_days'], $attendance['pl_days'], $attendance['sl_days'], $attendance['total_leaves'],
             $amounts['gross_salary'], $amounts['basic_salary'], $amounts['hra_salary'], $amounts['gross_earnings'],
-            $amounts['pf_deduction'], $amounts['pt_deduction'], $amounts['esic_deduction'], $amounts['gross_deductions'],
+            $amounts['pf_deduction'], $amounts['pt_deduction'], $amounts['esic_deduction'], $amounts['per_day_salary'], $amounts['lop_deduction'], $amounts['gross_deductions'],
             $amounts['net_payable'], $amounts['net_payable_words'], $receivedLabel, $remarks,
             $actorUserId
         ]);

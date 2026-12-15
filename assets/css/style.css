@@ -34,6 +34,49 @@ ease;
     }
 }
 
+/* Unified Management Sidebar Panel */
+.mgmt-sidebar-panel {
+    background: #2c3e50;
+    color: #ffffff;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+@media (min-width: 768px) {
+    .mgmt-sidebar-panel {
+        position: sticky;
+        top: 56px;
+        height: calc(100vh - 56px);
+        overflow-y: auto;
+    }
+}
+
+.mgmt-sidebar-panel .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 0.94rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.88) !important;
+    transition: background-color 0.18s ease, transform 0.15s ease, color 0.18s ease;
+}
+
+.mgmt-sidebar-panel .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff !important;
+    transform: translateX(2px);
+}
+
+.mgmt-sidebar-panel .nav-link.active {
+    background: linear-gradient(135deg, #192964 0%, #2563eb 100%) !important;
+    color: #ffffff !important;
+    font-weight: 600;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+    transform: none;
+}
+
 
 .sidebar {
     position: fixed;

@@ -129,11 +129,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
         }
         $grossEarnings = round($basicSalary + $hraSalary + $extraEarnSum, 2);
         $grossSalary = $grossEarnings;
+        $perDaySalary = calculatePerDaySalary($grossEarnings, $monthDays, $settings);
 
-        // Core Deductions + Extra Deductions
+        // Core Deductions + Auto/Posted LOP Deduction + Extra Deductions
         $ptDeduction = max(0.0, (float)($_POST['pt_deduction'] ?? 0));
         $pfDeduction = max(0.0, (float)($_POST['pf_deduction'] ?? 0));
         $esicDeduction = max(0.0, (float)($_POST['esic_deduction'] ?? 0));
+        $lopDedPosted = isset($_POST['lop_deduction']) ? max(0.0, (float)$_POST['lop_deduction']) : null;
+        $lopDeduction = $lopDedPosted !== null
+            ? round($lopDedPosted, 2)
+            : (($leaveDaysVal > 0 && $perDaySalary > 0) ? min($grossEarnings, round($leaveDaysVal * $perDaySalary, 2)) : 0.0);
         $extraDedLabels = $_POST['extra_ded_label'] ?? [];
         $extraDedAmts = $_POST['extra_ded_amount'] ?? [];
         $extraDeductions = [];
@@ -146,7 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 $extraDedSum += $amt;
             }
         }
-        $grossDeductions = round($ptDeduction + $pfDeduction + $esicDeduction + $extraDedSum, 2);
+        $grossDeductions = round($ptDeduction + $pfDeduction + $esicDeduction + $lopDeduction + $extraDedSum, 2);
 
         if ($paidDays <= 0) {
             $basicSalary = 0.0;
@@ -154,6 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
             $extraEarnings = [];
             $grossEarnings = 0.0;
             $grossSalary = 0.0;
+            $lopDeduction = 0.0;
             $ptDeduction = 0.0;
             $pfDeduction = 0.0;
             $esicDeduction = 0.0;
@@ -183,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 month_days = ?, paid_holidays = ?, present_days = ?, absent_days = ?, leave_days = ?, paid_days = ?,
                 cl_days = ?, pl_days = ?, sl_days = ?, total_leaves = ?,
                 gross_salary = ?, basic_salary = ?, hra_salary = ?, gross_earnings = ?,
-                pf_deduction = ?, pt_deduction = ?, esic_deduction = ?, gross_deductions = ?,
+                pf_deduction = ?, pt_deduction = ?, esic_deduction = ?, per_day_salary = ?, lop_deduction = ?, gross_deductions = ?,
                 net_payable = ?, net_payable_words = ?, received_month_label = ?, remarks = ?,
                 pay_date = ?, extra_fields_json = ?, extra_earnings_json = ?, extra_deductions_json = ?,
                 custom_logo_data = NULLIF(?, ''),
@@ -198,7 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 $monthDays, $paidHolidays, $presentDays, $absentDays, $leaveDaysVal, $paidDays,
                 $clDays, $plDays, $slDays, $totalLeaves,
                 $grossSalary, $basicSalary, $hraSalary, $grossEarnings,
-                $pfDeduction, $ptDeduction, $esicDeduction, $grossDeductions,
+                $pfDeduction, $ptDeduction, $esicDeduction, $perDaySalary, $lopDeduction, $grossDeductions,
                 $netPayable, $netPayableWords, $receivedLabel, $remarks,
                 $payDate,
                 json_encode($extraFields), json_encode($extraEarnings), json_encode($extraDeductions),
@@ -215,7 +221,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 month_days, paid_holidays, present_days, absent_days, leave_days, paid_days,
                 cl_days, pl_days, sl_days, total_leaves,
                 gross_salary, basic_salary, hra_salary, gross_earnings,
-                pf_deduction, pt_deduction, esic_deduction, gross_deductions,
+                pf_deduction, pt_deduction, esic_deduction, per_day_salary, lop_deduction, gross_deductions,
                 net_payable, net_payable_words, received_month_label, remarks,
                 pay_date, extra_fields_json, extra_earnings_json, extra_deductions_json, custom_logo_data,
                 status, generated_by, published_by, published_at
@@ -226,7 +232,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?,
                 ?, ?, ?, ?,
-                ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?,
                 ?, ?, ?, ?, NULLIF(?, ''),
                 ?, ?, ?, CASE WHEN ? = 'published' THEN NOW() ELSE NULL END
@@ -259,6 +265,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 pf_deduction = VALUES(pf_deduction),
                 pt_deduction = VALUES(pt_deduction),
                 esic_deduction = VALUES(esic_deduction),
+                per_day_salary = VALUES(per_day_salary),
+                lop_deduction = VALUES(lop_deduction),
                 gross_deductions = VALUES(gross_deductions),
                 net_payable = VALUES(net_payable),
                 net_payable_words = VALUES(net_payable_words),
@@ -279,7 +287,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 $monthDays, $paidHolidays, $presentDays, $absentDays, $leaveDaysVal, $paidDays,
                 $clDays, $plDays, $slDays, $totalLeaves,
                 $grossSalary, $basicSalary, $hraSalary, $grossEarnings,
-                $pfDeduction, $ptDeduction, $esicDeduction, $grossDeductions,
+                $pfDeduction, $ptDeduction, $esicDeduction, $perDaySalary, $lopDeduction, $grossDeductions,
                 $netPayable, $netPayableWords, $receivedLabel, $remarks,
                 $payDate,
                 json_encode($extraFields), json_encode($extraEarnings), json_encode($extraDeductions),
@@ -298,7 +306,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 month_days, paid_holidays, present_days, absent_days, leave_days, paid_days,
                 cl_days, pl_days, sl_days, total_leaves,
                 gross_salary, basic_salary, hra_salary, gross_earnings,
-                pf_deduction, pt_deduction, esic_deduction, gross_deductions,
+                pf_deduction, pt_deduction, esic_deduction, per_day_salary, lop_deduction, gross_deductions,
                 net_payable, net_payable_words, received_month_label, remarks,
                 pay_date, extra_fields_json, extra_earnings_json, extra_deductions_json, custom_logo_data,
                 status, generated_by, published_by, published_at
@@ -309,7 +317,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?,
                 ?, ?, ?, ?,
-                ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?,
                 ?, ?, ?, ?, NULLIF(?, ''),
                 ?, ?, ?, CASE WHEN ? = 'published' THEN NOW() ELSE NULL END
@@ -321,7 +329,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 $monthDays, $paidHolidays, $presentDays, $absentDays, $leaveDaysVal, $paidDays,
                 $clDays, $plDays, $slDays, $totalLeaves,
                 $grossSalary, $basicSalary, $hraSalary, $grossEarnings,
-                $pfDeduction, $ptDeduction, $esicDeduction, $grossDeductions,
+                $pfDeduction, $ptDeduction, $esicDeduction, $perDaySalary, $lopDeduction, $grossDeductions,
                 $netPayable, $netPayableWords, $receivedLabel, $remarks,
                 $payDate,
                 json_encode($extraFields), json_encode($extraEarnings), json_encode($extraDeductions),
@@ -367,6 +375,8 @@ if ($editingPayslip) {
     $form = $editingPayslip;
     $form['basic_salary'] = round((float)$form['basic_salary'] + (float)$form['hra_salary'], 2);
     $form['hra_salary'] = 0.00;
+    $form['per_day_salary'] = (float)($editingPayslip['per_day_salary'] ?? 0);
+    $form['lop_deduction'] = (float)($editingPayslip['lop_deduction'] ?? 0);
     $extraFields = json_decode((string)($editingPayslip['extra_fields_json'] ?? '[]'), true) ?: [];
     $extraEarnings = json_decode((string)($editingPayslip['extra_earnings_json'] ?? '[]'), true) ?: [];
     $extraDeductions = json_decode((string)($editingPayslip['extra_deductions_json'] ?? '[]'), true) ?: [];
@@ -382,7 +392,7 @@ if ($editingPayslip) {
         'cl_days' => 0, 'pl_days' => 0, 'sl_days' => 0, 'total_leaves' => 0,
     ];
     $prefillAmt = $prefillProfile ? calculatePayslipAmounts($prefillProfile, $prefillAtt, $settings) : [
-        'basic_salary' => 0, 'hra_salary' => 0, 'pf_deduction' => 0, 'pt_deduction' => 0, 'esic_deduction' => 0,
+        'basic_salary' => 0, 'hra_salary' => 0, 'per_day_salary' => 0, 'lop_deduction' => 0, 'pf_deduction' => 0, 'pt_deduction' => 0, 'esic_deduction' => 0,
     ];
     $form = [
         'id' => 0,
@@ -410,6 +420,8 @@ if ($editingPayslip) {
         'sl_days' => $prefillAtt['sl_days'],
         'basic_salary' => round((float)$prefillAmt['basic_salary'] + (float)$prefillAmt['hra_salary'], 2),
         'hra_salary' => 0.00,
+        'per_day_salary' => $prefillAmt['per_day_salary'] ?? 0,
+        'lop_deduction' => $prefillAmt['lop_deduction'] ?? 0,
         'pf_deduction' => $prefillAmt['pf_deduction'],
         'pt_deduction' => $prefillAmt['pt_deduction'],
         'esic_deduction' => $prefillAmt['esic_deduction'],
@@ -1066,24 +1078,7 @@ $logoSrc = getPayslipLogoSrc($form['custom_logo_data'] ?? '', $settings['company
     <div class="container-fluid">
         <div class="row">
             <!-- Management Left Sidebar -->
-            <div class="col-md-3 col-lg-2 px-0 sidebar-custom" style="background: #2c3e50; min-height: calc(100vh - 56px); color: white; padding-top: 20px;">
-                <div class="text-center mb-4">
-                    <h5><i class="fas fa-user-shield"></i> Management</h5>
-                    <small><?php echo htmlspecialchars($user_name); ?></small>
-                </div>
-                <ul class="nav flex-column d-none d-md-block">
-                    <li class="nav-item"><a class="nav-link text-white" href="index.php"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="tasks.php"><i class="fas fa-tasks"></i> Tasks</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="departments.php"><i class="fas fa-sitemap"></i> Departments</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="joining_applications.php"><i class="fas fa-file-signature"></i> Joining Form</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="users.php"><i class="fas fa-users"></i> Users</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="performance.php"><i class="fas fa-chart-line"></i> Performance</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="admin_attendance_report.php"><i class="fas fa-chart-bar"></i> Attendance Report</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="manage_holidays.php"><i class="fas fa-calendar-day"></i> Manage Holidays</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="manage_leaves.php"><i class="fas fa-envelope-open-text"></i> Manage Leaves</a></li>
-                    <li class="nav-item"><a class="nav-link text-white active bg-primary rounded" href="payslips.php"><i class="fas fa-file-invoice-dollar"></i> Payslips</a></li>
-                </ul>
-            </div>
+            <?php include __DIR__ . "/includes_sidebar.php"; ?>
 
             <!-- Main Content -->
             <main class="col-md-9 ms-sm-auto col-lg-10 px-0">
@@ -1142,6 +1137,7 @@ $logoSrc = getPayslipLogoSrc($form['custom_logo_data'] ?? '', $settings['company
             <input type="hidden" name="uan" id="hidUan" value="<?php echo htmlspecialchars((string)$form['uan']); ?>">
             <input type="hidden" name="bank_account_no" id="hidBankAcc" value="<?php echo htmlspecialchars((string)$form['bank_account_no']); ?>">
             <input type="hidden" name="received_month_label" id="hidReceivedLabel" value="<?php echo htmlspecialchars((string)$form['received_month_label']); ?>">
+            <input type="hidden" name="per_day_salary" id="hidPerDaySalary" value="<?php echo htmlspecialchars((string)($form['per_day_salary'] ?? 0)); ?>">
             <input type="hidden" name="custom_logo_data" id="customLogoData" value="<?php echo htmlspecialchars((string)($form['custom_logo_data'] ?? '')); ?>">
 
             <?php if ($errorMsg !== ''): ?>
@@ -1257,7 +1253,7 @@ $logoSrc = getPayslipLogoSrc($form['custom_logo_data'] ?? '', $settings['company
                                     <input type="text" name="extra_earn_label[]" class="item-lbl-inp" placeholder="Earning Name" value="<?php echo htmlspecialchars((string)($ee['label'] ?? '')); ?>">
                                     <div style="display:flex; align-items:center; gap:4px;">
                                         <input type="number" step="0.01" name="extra_earn_amount[]" class="amt-inp calc-trigger earn-amt" value="<?php echo htmlspecialchars((string)($ee['amount'] ?? 0)); ?>">
-                                        <button type="button" class="btn-remove-row" onclick="this.closest('.income-row').remove(); recalcAll();">&times;</button>
+                                        <button type="button" class="btn-remove-row" onclick="this.closest('.income-row').remove(); syncLopAndRecalc('earn');">&times;</button>
                                     </div>
                                 </div>
                             <?php endforeach; ?>
@@ -1294,6 +1290,14 @@ $logoSrc = getPayslipLogoSrc($form['custom_logo_data'] ?? '', $settings['company
                                 <span class="item-lbl">ESIC</span>
                                 <input type="number" step="0.01" name="esic_deduction" id="inpEsic" class="amt-inp calc-trigger ded-amt"
                                        value="<?php echo htmlspecialchars((string)$form['esic_deduction']); ?>">
+                            </div>
+                            <div class="income-row" id="lopDedRow">
+                                <span class="item-lbl">
+                                    Loss of Pay (LOP)
+                                    <small id="lopRowSub" style="display:block; font-size:11px; color:#dc2626; font-weight:500;"></small>
+                                </span>
+                                <input type="number" step="0.01" name="lop_deduction" id="inpLopDed" class="amt-inp calc-trigger ded-amt"
+                                       value="<?php echo htmlspecialchars((string)($form['lop_deduction'] ?? 0)); ?>">
                             </div>
                             <?php foreach ($extraDeductions as $ed): ?>
                                 <div class="income-row">
@@ -1405,6 +1409,78 @@ $logoSrc = getPayslipLogoSrc($form['custom_logo_data'] ?? '', $settings['company
             return res + ' Only';
         }
 
+        const PER_DAY_BASIS = <?php echo json_encode($settings['per_day_basis'] ?? 'month_days'); ?>;
+        let lopDedManuallyEdited = <?php echo ($editingPayslip && (float)($form['lop_deduction'] ?? 0) > 0) ? 'true' : 'false'; ?>;
+
+        function getBasisDays() {
+            if (PER_DAY_BASIS === 'fixed_30') return 30;
+            const hidM = parseFloat(document.getElementById('hidMonthDays')?.value || 0);
+            if (hidM > 0) return hidM;
+            const ym = document.getElementById('inpPayMonth')?.value || '';
+            if (/^\d{4}-\d{2}$/.test(ym)) {
+                const [y, m] = ym.split('-').map(Number);
+                return new Date(y, m, 0).getDate();
+            }
+            return 30;
+        }
+
+        function syncLopAndRecalc(source) {
+            const paidInp = document.getElementById('inpPaidDays');
+            const lopDaysInp = document.getElementById('inpLopDays');
+            const lopDedInp = document.getElementById('inpLopDed');
+            const perDayHid = document.getElementById('hidPerDaySalary');
+            const lopRowSub = document.getElementById('lopRowSub');
+
+            if (source === 'manual_lop_ded') {
+                lopDedManuallyEdited = true;
+            } else if (source === 'earn' || source === 'lop_days' || source === 'paid_days' || source === 'prefill' || source === 'month') {
+                lopDedManuallyEdited = false;
+            }
+
+            let gross = 0;
+            document.querySelectorAll('.earn-amt').forEach(el => {
+                gross += Math.max(0, parseFloat(el.value) || 0);
+            });
+
+            const basisDays = getBasisDays();
+            const perDay = gross > 0 ? Math.round((gross / basisDays) * 100) / 100 : 0;
+            if (perDayHid) perDayHid.value = perDay.toFixed(2);
+
+            let lopDays = Math.max(0, parseFloat(lopDaysInp?.value) || 0);
+            const monthDaysVal = parseFloat(document.getElementById('hidMonthDays')?.value || 0) || basisDays;
+
+            if (source === 'lop_days' && paidInp) {
+                const syncedPaid = Math.max(0, Math.round((monthDaysVal - lopDays) * 100) / 100);
+                paidInp.value = syncedPaid;
+                const absHid = document.getElementById('hidAbsentDays');
+                if (absHid) absHid.value = lopDays;
+            } else if (source === 'paid_days' && paidInp && lopDaysInp) {
+                const curPaid = Math.max(0, parseFloat(paidInp.value) || 0);
+                if (curPaid <= monthDaysVal) {
+                    lopDays = Math.max(0, Math.round((monthDaysVal - curPaid) * 100) / 100);
+                    lopDaysInp.value = lopDays;
+                    const absHid = document.getElementById('hidAbsentDays');
+                    if (absHid) absHid.value = lopDays;
+                }
+            }
+
+            const paidDays = Math.max(0, parseFloat(paidInp?.value) || 0);
+            if (!lopDedManuallyEdited && lopDedInp) {
+                const autoDed = (paidDays > 0 && lopDays > 0 && perDay > 0)
+                    ? Math.min(gross, Math.round((lopDays * perDay) * 100) / 100)
+                    : 0;
+                lopDedInp.value = autoDed.toFixed(2);
+            }
+
+            const curLopDed = parseFloat(lopDedInp?.value) || 0;
+            const showLopDays = (lopDays > 0 || curLopDed > 0);
+            if (lopRowSub) {
+                lopRowSub.textContent = (showLopDays && lopDays > 0) ? `(${lopDays} days)` : '';
+            }
+
+            recalcAll();
+        }
+
         function recalcAll() {
             const paidDays = parseFloat(document.getElementById('inpPaidDays').value) || 0;
             let gross = 0;
@@ -1427,58 +1503,18 @@ $logoSrc = getPayslipLogoSrc($form['custom_logo_data'] ?? '', $settings['company
             document.getElementById('dispAmountWords').textContent = amountToIndianWords(net);
         }
 
-        document.getElementById('inpPaidDays').addEventListener('input', recalcAll);
+        document.getElementById('inpPaidDays').addEventListener('input', () => syncLopAndRecalc('paid_days'));
+        document.getElementById('inpLopDays').addEventListener('input', () => syncLopAndRecalc('lop_days'));
 
         document.addEventListener('input', function(e) {
             if (e.target.classList.contains('calc-trigger')) {
-                function openLivePreview() {
-            const form = document.getElementById('payslipForm');
-            const fd = new FormData(form);
-            fd.set('is_preview', '1');
-
-            const modal = document.getElementById('payslipPreviewModal');
-            const frame = document.getElementById('payslipPreviewFrame');
-            frame.srcdoc = '<div style="font-family:sans-serif;color:#fff;text-align:center;padding-top:120px;font-size:16px;">Loading Payslip Preview...</div>';
-            modal.style.display = 'block';
-            document.body.style.overflow = 'hidden';
-
-            fetch('payslip_pdf.php', {
-                method: 'POST',
-                body: fd
-            })
-            .then(res => {
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                return res.text();
-            })
-            .then(html => {
-                frame.srcdoc = html;
-            })
-            .catch(err => {
-                frame.srcdoc = '<div style="font-family:sans-serif;color:#fecaca;text-align:center;padding-top:100px;"><h3>Unable to load preview</h3><p>' + err.message + '</p></div>';
-            });
-        }
-
-        function closeLivePreview() {
-            const modal = document.getElementById('payslipPreviewModal');
-            const frame = document.getElementById('payslipPreviewFrame');
-            modal.style.display = 'none';
-            frame.srcdoc = '';
-            document.body.style.overflow = '';
-        }
-
-        window.addEventListener('message', function(e) {
-            if (e.data && e.data.type === 'vk_close_payslip_preview') {
-                closeLivePreview();
-            }
-        });
-
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape' && document.getElementById('payslipPreviewModal').style.display === 'block') {
-                closeLivePreview();
-            }
-        });
-
-        recalcAll();
+                if (e.target.id === 'inpLopDed') {
+                    syncLopAndRecalc('manual_lop_ded');
+                } else if (e.target.classList.contains('earn-amt')) {
+                    syncLopAndRecalc('earn');
+                } else {
+                    recalcAll();
+                }
             }
         });
 
@@ -1554,6 +1590,12 @@ $logoSrc = getPayslipLogoSrc($form['custom_logo_data'] ?? '', $settings['company
 
         inpPayMonth.addEventListener('change', function() {
             syncMonthDisplay(this.value);
+            if (/^\d{4}-\d{2}$/.test(this.value)) {
+                const [y, m] = this.value.split('-').map(Number);
+                const hidM = document.getElementById('hidMonthDays');
+                if (hidM) hidM.value = new Date(y, m, 0).getDate();
+                syncLopAndRecalc('month');
+            }
         });
         renderMonthGrid();
 
@@ -1578,7 +1620,7 @@ $logoSrc = getPayslipLogoSrc($form['custom_logo_data'] ?? '', $settings['company
                 <input type="text" name="extra_earn_label[]" class="item-lbl-inp" placeholder="Earning Name">
                 <div style="display:flex; align-items:center; gap:4px;">
                     <input type="number" step="0.01" name="extra_earn_amount[]" class="amt-inp calc-trigger earn-amt" value="0">
-                    <button type="button" class="btn-remove-row" onclick="this.closest('.income-row').remove(); recalcAll();" title="Remove">&times;</button>
+                    <button type="button" class="btn-remove-row" onclick="this.closest('.income-row').remove(); syncLopAndRecalc('earn');" title="Remove">&times;</button>
                 </div>
             `;
             document.getElementById('earningsList').appendChild(div);
@@ -1664,7 +1706,11 @@ $logoSrc = getPayslipLogoSrc($form['custom_logo_data'] ?? '', $settings['company
             document.getElementById('inpPt').value = m.pt_deduction ?? 0;
             document.getElementById('inpPf').value = m.pf_deduction ?? 0;
             document.getElementById('inpEsic').value = m.esic_deduction ?? 0;
-            recalcAll();
+            const lopDedInp = document.getElementById('inpLopDed');
+            if (lopDedInp) lopDedInp.value = (parseFloat(m.lop_deduction || 0)).toFixed(2);
+            const perDayHid = document.getElementById('hidPerDaySalary');
+            if (perDayHid) perDayHid.value = (parseFloat(m.per_day_salary || 0)).toFixed(2);
+            syncLopAndRecalc('prefill');
         }
 
         document.getElementById('autoFillBtn').addEventListener('click', fetchEmployeePrefill);
@@ -1719,7 +1765,7 @@ $logoSrc = getPayslipLogoSrc($form['custom_logo_data'] ?? '', $settings['company
             }
         });
 
-        recalcAll();
+        syncLopAndRecalc('init');
     </script>
 </body>
 </html>

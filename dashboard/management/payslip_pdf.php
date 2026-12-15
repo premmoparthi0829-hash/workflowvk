@@ -65,8 +65,6 @@ if ($isLivePreview) {
             $extraDedSum += $a;
         }
     }
-    $grossDeductions = round($ptDed + $pfDed + $esicDed + $extraDedSum, 2);
-    $netPayable = round(max(0.0, $grossEarnings - $grossDeductions), 2);
 
     $clDays = max(0.0, (float)($_POST['cl_days'] ?? 0));
     $plDays = max(0.0, (float)($_POST['pl_days'] ?? 0));
@@ -75,11 +73,23 @@ if ($isLivePreview) {
     $lopVal = trim((string)($_POST['loss_of_pay_days'] ?? '0'));
     $lopFloat = ($lopVal === '' || (float)$lopVal <= 0) ? null : round((float)$lopVal, 2);
     $paidDaysVal = max(0.0, (float)($_POST['paid_days'] ?? 0));
+    $monthDaysVal = max(0.0, (float)($_POST['month_days'] ?? date('t', strtotime($payMonth . '-01'))));
+    $perDaySalaryVal = max(0.0, (float)($_POST['per_day_salary'] ?? 0));
+    if ($perDaySalaryVal <= 0 && $grossEarnings > 0) {
+        $perDaySalaryVal = calculatePerDaySalary($grossEarnings, $monthDaysVal, $settings);
+    }
+    $lopDedVal = isset($_POST['lop_deduction'])
+        ? max(0.0, round((float)$_POST['lop_deduction'], 2))
+        : (($lopFloat !== null && $lopFloat > 0 && $perDaySalaryVal > 0) ? min($grossEarnings, round($lopFloat * $perDaySalaryVal, 2)) : 0.0);
+    $grossDeductions = round($ptDed + $pfDed + $esicDed + $lopDedVal + $extraDedSum, 2);
+    $netPayable = round(max(0.0, $grossEarnings - $grossDeductions), 2);
+
     if ($paidDaysVal <= 0) {
         $basicSalary = 0.0;
         $hraSalary = 0.0;
         $extraEarnings = [];
         $grossEarnings = 0.0;
+        $lopDedVal = 0.0;
         $ptDed = 0.0;
         $pfDed = 0.0;
         $esicDed = 0.0;
@@ -131,6 +141,8 @@ if ($isLivePreview) {
         'pf_deduction' => $pfDed,
         'pt_deduction' => $ptDed,
         'esic_deduction' => $esicDed,
+        'per_day_salary' => $perDaySalaryVal,
+        'lop_deduction' => $lopDedVal,
         'gross_deductions' => $grossDeductions,
         'net_payable' => $netPayable,
         'net_payable_words' => convertIndianCurrencyToWords($netPayable),
@@ -333,7 +345,6 @@ $fmtDays = function ($v): string {
             position: relative;
             display: flex;
             flex-direction: column;
-            border-top: 4px solid #16a34a;
         }
 
         .draft-watermark {
@@ -368,9 +379,9 @@ $fmtDays = function ($v): string {
         }
 
         .company-logo {
-            height: 48px;
+            height: 60px;
             width: auto;
-            max-width: 130px;
+            max-width: 220px;
             flex-shrink: 0;
         }
 
@@ -379,16 +390,16 @@ $fmtDays = function ($v): string {
         }
 
         .company-name {
-            font-size: 15pt;
+            font-size: 19pt;
             font-weight: 800;
             color: #0f172a;
             letter-spacing: 0.2px;
-            margin-bottom: 2px;
+            margin-bottom: 3px;
             overflow-wrap: break-word;
         }
 
         .company-address {
-            font-size: 8.6pt;
+            font-size: 9.8pt;
             color: #64748b;
             line-height: 1.45;
             overflow-wrap: break-word;
@@ -398,16 +409,21 @@ $fmtDays = function ($v): string {
             text-align: right;
             flex-shrink: 0;
             white-space: nowrap;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
         }
 
         .month-badge-top .lbl {
-            font-size: 8.4pt;
+            font-size: 11.5pt;
+            line-height: 1.25;
             color: #64748b;
-            margin-bottom: 2px;
+            margin-bottom: 4px;
         }
 
         .month-badge-top .val {
-            font-size: 13pt;
+            font-size: 15pt;
+            line-height: 1.15;
             font-weight: 700;
             color: #0f172a;
         }
@@ -734,7 +750,6 @@ $fmtDays = function ($v): string {
                 min-height: 295mm;
                 box-shadow: none;
                 padding: 14mm 14mm 12mm;
-                border-top-width: 4px;
             }
         }
     </style>
@@ -786,10 +801,6 @@ $fmtDays = function ($v): string {
                 <?php if ($logoSrc !== ''): ?>
                     <img src="<?php echo $logoSrc; ?>" alt="<?php echo htmlspecialchars($payslip['company_name']); ?>" class="company-logo">
                 <?php endif; ?>
-                <div class="company-text">
-                    <div class="company-name"><?php echo htmlspecialchars($payslip['company_name']); ?></div>
-                    <div class="company-address"><?php echo htmlspecialchars($payslip['company_address']); ?></div>
-                </div>
             </div>
             <div class="month-badge-top">
                 <div class="lbl">Payslip For the Month</div>
@@ -812,6 +823,13 @@ $fmtDays = function ($v): string {
                         <td class="colon">:</td>
                         <td class="val"><?php echo htmlspecialchars((string)($payslip['employee_code'] ?: '—')); ?></td>
                     </tr>
+                    <?php if (!empty($payslip['company_name'])): ?>
+                    <tr>
+                        <td class="lbl">Company</td>
+                        <td class="colon">:</td>
+                        <td class="val"><?php echo htmlspecialchars($payslip['company_name']); ?></td>
+                    </tr>
+                    <?php endif; ?>
                     <tr>
                         <td class="lbl">Pay Period</td>
                         <td class="colon">:</td>
@@ -903,6 +921,7 @@ $fmtDays = function ($v): string {
                             <td class="d-val"><?php echo $fmtDays($payslip['paid_holidays']); ?></td>
                         </tr>
                         <?php endif; ?>
+                        <?php $dispLopDed = (float)($payslip['lop_deduction'] ?? 0); ?>
                         <?php if ((float)$payslip['total_leaves'] > 0): ?>
                         <tr>
                             <td class="d-lbl">Leaves (CL/PL/SL)</td>
@@ -978,6 +997,12 @@ $fmtDays = function ($v): string {
                                 <td><?php echo $fmtMoney($payslip['esic_deduction']); ?></td>
                             </tr>
                             <?php endif; ?>
+                            <?php if ($dispLopDed > 0): ?>
+                            <tr>
+                                <td>Loss of Pay (LOP)</td>
+                                <td><?php echo $fmtMoney($dispLopDed); ?></td>
+                            </tr>
+                            <?php endif; ?>
                             <?php foreach ($extraDeductions as $ed): ?>
                             <tr>
                                 <td><?php echo htmlspecialchars((string)($ed['label'] ?? 'Deduction')); ?></td>
@@ -1014,7 +1039,7 @@ $fmtDays = function ($v): string {
         <?php endif; ?>
 
         <div class="payslip-footer">
-            <span><?php echo htmlspecialchars($payslip['company_name']); ?> · <?php echo htmlspecialchars($displayMonthYear); ?></span>
+            <span><?php echo htmlspecialchars((string)($payslip['company_address'] ?? '')); ?></span>
             <span class="system-note">-- This is a system-generated document. --</span>
         </div>
     </div>

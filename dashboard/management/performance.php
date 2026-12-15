@@ -296,24 +296,7 @@ AND ta.rejected_at IS NULL
 
     <div class="container-fluid">
         <div class="row">
-            <div class="col-md-3 col-lg-2 px-0 sidebar-custom" style="background: #2c3e50; min-height: calc(100vh - 56px); color: white; padding-top: 20px;">
-                <div class="text-center mb-4">
-                    <h5><i class="fas fa-user-shield"></i> Management</h5>
-                    <small><?php echo $user_name; ?></small>
-                </div>
-                <ul class="nav flex-column d-none d-md-block">
-                    <li class="nav-item"><a class="nav-link text-white" href="index.php"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="tasks.php"><i class="fas fa-tasks"></i> Tasks</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="departments.php"><i class="fas fa-sitemap"></i> Departments</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="joining_applications.php"><i class="fas fa-file-signature"></i> Joining Form</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="users.php"><i class="fas fa-users"></i> Users</a></li>
-                    <li class="nav-item"><a class="nav-link text-white active bg-primary rounded" href="performance.php"><i class="fas fa-chart-line"></i> Performance</a></li>
-               <li class="nav-item"><a class="nav-link text-white" href="admin_attendance_report.php"><i class="fas fa-chart-bar"></i> Attendance Report</a></li>
-               <li class="nav-item"><a class="nav-link text-white" href="manage_holidays.php"><i class="fas fa-calendar-day"></i> Manage Holidays</a></li>
-               <li class="nav-item"><a class="nav-link text-white" href="payslips.php"><i class="fas fa-file-invoice-dollar"></i> Payslips</a></li>
-                
-                </ul>
-            </div>
+            <?php include __DIR__ . "/includes_sidebar.php"; ?>
 
             <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4">
                 <h1 class="h2 mb-4"><i class="fas fa-chart-line"></i> Employee Performance Reports</h1>

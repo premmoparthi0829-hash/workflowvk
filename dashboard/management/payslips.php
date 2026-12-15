@@ -125,6 +125,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $deductAbsent = isset($_POST['deduct_absent_as_lop']) ? 1 : 0;
+            $perDayBasis = in_array($_POST['per_day_basis'] ?? '', ['month_days', 'fixed_30'], true)
+                ? $_POST['per_day_basis'] : 'month_days';
             $basicPct = max(0, min(100, (float)($_POST['default_basic_pct'] ?? 50)));
             $hraPct = max(0, min(100, (float)($_POST['default_hra_pct'] ?? 50)));
             $defaultRemarks = trim((string)($_POST['default_remarks'] ?? ''));
@@ -136,12 +138,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $db->prepare("UPDATE company_payroll_settings SET
                 company_name = ?, company_address = ?, company_logo_data = ?,
                 weekly_off_rule = ?, include_holidays_table = ?, weekly_off_days = ?, custom_holiday_rules_json = ?,
-                deduct_absent_as_lop = ?, default_basic_pct = ?, default_hra_pct = ?, default_remarks = ?, updated_by = ?
+                deduct_absent_as_lop = ?, per_day_basis = ?, default_basic_pct = ?, default_hra_pct = ?, default_remarks = ?, updated_by = ?
                 WHERE id = 1");
             $stmt->execute([
                 $companyName, $companyAddress, $companyLogoData,
                 $weeklyOffRule, $includeHolidaysTable, $weeklyOffDays, $customRulesJson,
-                $deductAbsent, $basicPct, $hraPct, $defaultRemarks, $actorId
+                $deductAbsent, $perDayBasis, $basicPct, $hraPct, $defaultRemarks, $actorId
             ]);
             $_SESSION['payslip_flash'] = ['type' => 'success', 'msg' => 'Company payslip settings saved successfully.'];
             $redirectTab = 'settings';
@@ -553,24 +555,7 @@ foreach ($allUsersForProfiles as $u) {
     <div class="container-fluid">
         <div class="row">
             <!-- Sidebar -->
-            <div class="col-md-3 col-lg-2 px-0 sidebar-custom" style="background: #2c3e50; min-height: calc(100vh - 56px); color: white; padding-top: 20px;">
-                <div class="text-center mb-4">
-                    <h5><i class="fas fa-user-shield"></i> Management</h5>
-                    <small><?php echo htmlspecialchars($user_name); ?></small>
-                </div>
-                <ul class="nav flex-column d-none d-md-block">
-                    <li class="nav-item"><a class="nav-link text-white" href="index.php"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="tasks.php"><i class="fas fa-tasks"></i> Tasks</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="departments.php"><i class="fas fa-sitemap"></i> Departments</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="joining_applications.php"><i class="fas fa-file-signature"></i> Joining Form</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="users.php"><i class="fas fa-users"></i> Users</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="performance.php"><i class="fas fa-chart-line"></i> Performance</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="admin_attendance_report.php"><i class="fas fa-chart-bar"></i> Attendance Report</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="manage_holidays.php"><i class="fas fa-calendar-day"></i> Manage Holidays</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="manage_leaves.php"><i class="fas fa-envelope-open-text"></i> Manage Leaves</a></li>
-                    <li class="nav-item"><a class="nav-link text-white active bg-primary rounded" href="payslips.php"><i class="fas fa-file-invoice-dollar"></i> Payslips</a></li>
-                </ul>
-            </div>
+            <?php include __DIR__ . "/includes_sidebar.php"; ?>
 
             <!-- Main Content -->
             <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4">
@@ -772,7 +757,14 @@ foreach ($allUsersForProfiles as $u) {
                                                             &#8377;<?php echo number_format((float)$amt['gross_earnings'], 2); ?>
                                                         <?php endif; ?>
                                                     </td>
-                                                    <td class="text-end">&#8377;<?php echo number_format((float)$amt['gross_deductions'], 2); ?></td>
+                                                    <td class="text-end">
+                                                        &#8377;<?php echo number_format((float)$amt['gross_deductions'], 2); ?>
+                                                        <?php if ((float)($amt['lop_deduction'] ?? 0) > 0): ?>
+                                                            <div class="small text-danger">
+                                                                LOP: &#8377;<?php echo number_format((float)$amt['lop_deduction'], 2); ?>
+                                                            </div>
+                                                        <?php endif; ?>
+                                                    </td>
                                                     <td class="text-end fw-bold text-success">&#8377;<?php echo number_format((float)$amt['net_payable'], 2); ?></td>
                                                     <td class="text-center">
                                                         <?php if ($r['status'] === 'published'): ?>
@@ -1079,6 +1071,17 @@ foreach ($allUsersForProfiles as $u) {
                                     </div>
 
                                     <div class="col-md-3">
+                                        <label class="form-label fw-bold">Per-Day Salary Divisor</label>
+                                        <select name="per_day_basis" class="form-select">
+                                            <option value="month_days" <?php echo ($settings['per_day_basis'] ?? 'month_days') === 'month_days' ? 'selected' : ''; ?>>
+                                                Actual Month Days (28 / 29 / 30 / 31)
+                                            </option>
+                                            <option value="fixed_30" <?php echo ($settings['per_day_basis'] ?? 'month_days') === 'fixed_30' ? 'selected' : ''; ?>>
+                                                Fixed 30 Days
+                                            </option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3">
                                         <label class="form-label fw-bold">Default Basic % of Gross</label>
                                         <input type="number" step="0.01" name="default_basic_pct" class="form-control"
                                                value="<?php echo htmlspecialchars((string)$settings['default_basic_pct']); ?>">
@@ -1088,7 +1091,7 @@ foreach ($allUsersForProfiles as $u) {
                                         <input type="number" step="0.01" name="default_hra_pct" class="form-control"
                                                value="<?php echo htmlspecialchars((string)$settings['default_hra_pct']); ?>">
                                     </div>
-                                    <div class="col-md-6">
+                                    <div class="col-md-3">
                                         <label class="form-label fw-bold">Default Remarks</label>
                                         <input type="text" name="default_remarks" class="form-control"
                                                value="<?php echo htmlspecialchars((string)($settings['default_remarks'] ?? '')); ?>"
